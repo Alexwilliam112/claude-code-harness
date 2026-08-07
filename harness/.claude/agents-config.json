@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "_readme": [
+    "Repo-specific tuning of agent model & effort. Source of truth for agent settings.",
+    "model: 'inherit' uses the session model; or pin e.g. 'opus', 'sonnet', 'haiku'.",
+    "effort: advisory reasoning-depth hint (low|medium|high) consumed by commands that spawn agents.",
+    "After editing, run: node .claude/harness/lib/apply-agents-config.js  (stamps model into .claude/agents/*.md).",
+    "/init-harness derives sensible values from the manifest's rigor tier."
+  ],
+  "defaults": { "model": "inherit", "effort": "medium" },
+  "agents": {
+    "planner": { "model": "inherit", "effort": "high" },
+    "architect": { "model": "inherit", "effort": "high" },
+    "security-reviewer": { "model": "inherit", "effort": "high" },
+    "code-reviewer": { "model": "inherit", "effort": "medium" },
+    "test-guide": { "model": "inherit", "effort": "medium" },
+    "e2e-runner": { "model": "inherit", "effort": "medium" },
+    "explorer": { "model": "inherit", "effort": "low" },
+    "build-fixer": { "model": "inherit", "effort": "low" },
+    "refactor-cleaner": { "model": "inherit", "effort": "low" },
+    "doc-updater": { "model": "inherit", "effort": "low" }
+  }
+}

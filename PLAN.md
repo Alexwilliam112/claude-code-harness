@@ -12,6 +12,14 @@ How to use this file: tick the checkboxes of items you want built, then start a 
 
 ---
 
+## Status — v0.1.0 shipped (2026-08-08)
+
+The harness is BUILT and smoke-tested: `harness/` (copy-paste payload: CLAUDE.md + .claude/) + `install.sh`. Shipped: Phase 0 (skeleton, installer, README, VERSION — plugin manifests pending), Phase 1 (utils+detect+cache+overrides, `/profile`; validated on JS/pnpm, Python/uv, Go, Makefile fixtures), Phase 1b (manifest format+tiers, `/init-harness` incl. docs scaffold + dev.sh + agents-config generation — automated drift-check pending), Phase 2 (all hooks except PR-URL capture; all tested), Phase 3 (all 10 agents), Phase 4 (session persistence, `/learn`, learn-flagging — native-memory split pending), Phase 5 (all commands except a separate `/update-codemaps` — folded into `/update-docs`), Phase 6 (core + tier-scaled rules, manifest-driven), Phase 7 (7 skills — language pattern packs pending), Phase 10 complete (specs+DoR, backlog store, runner with worktrees/budgets/DECISIONS.md/dry-run gate, `/sprint` attended mode, `/sprint-review`).
+
+**Not yet built** (the remaining unticked work): plugin/marketplace manifests, PR-URL capture hook, manifest drift-check heuristics, contexts (dev/research/review), statusline, MCP catalog, language pattern packs (js-ts/python/go/rust), committed fixture test-suite (Phase 9 — smoke tests were run manually), sprint metrics trends, native-memory split.
+
+---
+
 ## Phase 0 — Foundation & Packaging
 
 - [ ] Repo skeleton: `agents/`, `skills/`, `commands/`, `rules/`, `hooks/`, `contexts/`, `scripts/` (mirrors Claude Code extension mechanisms)

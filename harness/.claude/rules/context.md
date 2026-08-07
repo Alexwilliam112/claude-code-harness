@@ -1,0 +1,7 @@
+# Context Economy Rules
+
+- **MCP discipline**: keep enabled MCP servers under ~10 per project and active tools under ~80 — an over-tooled session shrinks usable context substantially. Disable unused servers per-project.
+- **Compact at phase boundaries, not mid-task**: after exploration/planning is settled, after a milestone, before switching to an unrelated task. The post-edit hook counts edits and suggests when; you decide if. Never compact in the middle of a multi-file change.
+- **Don't start big work near the context ceiling**: large refactors/multi-file features deserve a fresh or freshly-compacted session; save state first (session file / /checkpoint).
+- **Session continuity**: hooks persist state to `.claude/sessions/<date>-session.md` and announce it on start. When resuming, read it before re-exploring — don't re-derive what's recorded.
+- **Read selectively**: prefer targeted reads (specific line ranges, grep-first) over whole-file dumps; delegate broad sweeps to the explorer agent and keep only conclusions in context.

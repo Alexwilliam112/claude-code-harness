@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "_readme": [
+    "Config for the unattended backlog runner (node .claude/harness/runner/run-backlog.js).",
+    "base_branch/worktree_root 'auto' = detect. Budgets are hard limits per item.",
+    "allowed_tools is the permission surface for headless sessions — extend deliberately, never bypass."
+  ],
+  "concurrency": 2,
+  "max_items": 5,
+  "per_item_timeout_minutes": 30,
+  "per_item_max_turns": 100,
+  "max_attempts": 2,
+  "base_branch": "auto",
+  "worktree_root": "auto",
+  "claude_bin": "claude",
+  "create_pr": true,
+  "allowed_tools": [
+    "Read", "Glob", "Grep", "Edit", "Write", "MultiEdit", "TodoWrite", "Task",
+    "Bash(git *)", "Bash(gh pr *)", "Bash(node *)", "Bash(npm *)", "Bash(npx *)",
+    "Bash(pnpm *)", "Bash(yarn *)", "Bash(bun *)", "Bash(bunx *)",
+    "Bash(python *)", "Bash(pytest*)", "Bash(uv *)", "Bash(poetry *)",
+    "Bash(go *)", "Bash(gofmt *)", "Bash(cargo *)", "Bash(rustfmt *)",
+    "Bash(make *)", "Bash(just *)", "Bash(composer *)", "Bash(bundle *)",
+    "Bash(ls*)", "Bash(cat *)", "Bash(mkdir *)", "Bash(cp *)", "Bash(mv *)"
+  ]
+}

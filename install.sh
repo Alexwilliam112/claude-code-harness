@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+#
+# Install (or update) the harness into a target repo.
+#
+#   ./install.sh /path/to/project [--force]
+#
+# Copies harness/ (CLAUDE.md + .claude/) into the target. Existing files are
+# preserved unless --force; repo-specific files (ARCHITECTURE.md, agents-config,
+# runner.json, profile-overrides, backlog/, sessions/, learned skills) are
+# NEVER overwritten, even with --force.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SRC="$HERE/harness"
+TARGET="${1:-}"
+FORCE=0
+[[ "${2:-}" == "--force" ]] && FORCE=1
+
+if [[ -z "$TARGET" || ! -d "$TARGET" ]]; then
+  echo "usage: ./install.sh /path/to/project [--force]" >&2
+  exit 1
+fi
+TARGET="$(cd "$TARGET" && pwd)"
+if [[ ! -d "$TARGET/.git" ]]; then
+  echo "warning: $TARGET is not a git repository (harness works best in one)" >&2
+fi
+
+# Files that belong to the target repo once created — never clobbered.
+is_repo_specific() {
+  case "$1" in
+    .claude/ARCHITECTURE.md|.claude/agents-config.json|.claude/runner.json|\
+    .claude/profile-overrides.json|.claude/project-profile.json|\
+    .claude/backlog/*|.claude/sessions/*|.claude/skills/learned/*|.claude/evals/*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+copied=0 skipped=0 kept=0
+while IFS= read -r -d '' src_file; do
+  rel="${src_file#"$SRC"/}"
+  dest="$TARGET/$rel"
+  if [[ -e "$dest" ]]; then
+    if is_repo_specific "$rel"; then
+      kept=$((kept+1)); continue
+    fi
+    if [[ $FORCE -eq 1 ]]; then
+      mkdir -p "$(dirname "$dest")"; cp "$src_file" "$dest"; copied=$((copied+1))
+    else
+      skipped=$((skipped+1))
+      [[ "$rel" == "CLAUDE.md" || "$rel" == ".claude/settings.json" ]] && \
+        echo "  SKIPPED (exists, merge manually or --force): $rel"
+    fi
+  else
+    mkdir -p "$(dirname "$dest")"; cp "$src_file" "$dest"; copied=$((copied+1))
+  fi
+done < <(find "$SRC" -type f -print0)
+
+chmod +x "$TARGET/.claude/harness/hooks/"*.js "$TARGET/.claude/harness/lib/"*.js \
+         "$TARGET/.claude/harness/runner/run-backlog.js" 2>/dev/null || true
+
+# Idempotent .gitignore entries
+GITIGNORE="$TARGET/.gitignore"
+touch "$GITIGNORE"
+for entry in ".claude/sessions/" ".claude/project-profile.json" ".claude-harness-result.json" ".dev-logs/"; do
+  grep -qxF "$entry" "$GITIGNORE" || echo "$entry" >> "$GITIGNORE"
+done
+
+echo ""
+echo "harness installed into $TARGET"
+echo "  files copied: $copied | skipped (existing): $skipped | repo-specific kept: $kept"
+echo ""
+echo "next steps:"
+echo "  1. cd $TARGET && claude"
+echo "  2. run /init-harness   (captures stack & architecture, sets rigor tier, generates dev.sh)"
+echo "  3. define work with /feature, run it with /sprint or /run-backlog"
