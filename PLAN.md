@@ -45,6 +45,7 @@ Phase 1 detects *what the tooling is* (mechanical facts). This file declares *wh
 - [ ] **SessionStart check**: manifest exists → load and inject as context; missing → tell the user and offer `/init-harness`
 - [ ] `/init-harness` command — guided initiation with the user: propose answers pre-filled from Phase 1 detection + repo scan (dirs, manifests, CI files), ask only what can't be inferred (project type, criticality, target architecture), then write the manifest. Short interview, not a form — 3–5 questions max
 - [ ] `/init-harness` also scaffolds **project setup & architecture docs** when missing: setup section (prerequisites, env vars from `.env.example`, install steps) and the architecture doc itself — generated from the captured stack, not hand-written boilerplate
+- [ ] **Generate agents config `.claude/agents-config.json`** during initiation: repo-specific per-agent `model` + reasoning `effort` settings (e.g. planner/architect/security-reviewer on the strong model + high effort, build-fixer/doc-updater on the cheap model + low effort). Defaults derived from the manifest's rigor tier and criticality, then user-adjustable per repo; schema versioned. Consumed everywhere agents are spawned — Phase 3 agent definitions, `/orchestrate`, attended sprints, and the 10c runner all read it instead of hardcoding model choices, so cost/quality is tuned per project without touching the harness
 - [ ] **Generate `dev.sh`** as the final step of initiation: a one-command local dev bootstrap derived from the captured stack & architecture — env/prerequisite checks (runtime versions, docker present), copy `.env.example` → `.env` if missing, `docker compose up -d` for declared infra services (DB, cache, queue), wait-for-healthy, run DB migrations, optional seed, then start the dev server(s). Idempotent and safe to re-run; the human runs `./dev.sh` and nothing else
 - [ ] `dev.sh` variants & upkeep: Windows companion (`dev.ps1`) generated from the same profile; regenerate on demand via `/init-harness --refresh-dev`; drift check flags when manifest/compose/migration changes make it stale
 - [ ] **Drift check**: on SessionStart (cheap heuristics), flag when detected reality diverges from the manifest (new lockfile, new service dir, framework change) and suggest updating it — covers `dev.sh` staleness too
@@ -69,7 +70,7 @@ Rewrite the reference's hooks profile-aware; all scripts cross-platform Node.
 
 ## Phase 3 — Agents (subagent roster)
 
-Generalize the reference's 9 agents: strip stack-specific examples into skills, make each agent consume the project profile. Right-size models (cheap for mechanical work, big for reasoning).
+Generalize the reference's 9 agents: strip stack-specific examples into skills, make each agent consume the project profile. Model & effort per agent come from the repo's `.claude/agents-config.json` (Phase 1b) — right-sized defaults (cheap for mechanical work, big for reasoning), never hardcoded in the agent files.
 
 - [ ] `planner` — requirements → phased implementation plan, waits for confirmation
 - [ ] `architect` — system design, trade-off analysis, ADR generation
@@ -235,6 +236,7 @@ Legend: **PORT** = take nearly as-is · **ADAPT** = take structure/ideas, make p
 | Phase 1b `/init-harness` | — | NEW |
 | Phase 1b setup/architecture docs scaffolding | `agents/doc-updater.md` README template, `commands/update-docs.md` (single-source-of-truth idea) | ADAPT |
 | Phase 1b `dev.sh` / `dev.ps1` generation | — | NEW |
+| Phase 1b `agents-config.json` (per-agent model/effort) | `agents/*.md` frontmatter `model:` field + `rules/performance.md` model-selection tiers (static ideas) | ADAPT (make per-repo config) |
 | Phase 2 format/typecheck/debug-artifact hooks | `hooks/hooks.json` PostToolUse (prettier, tsc, console.log) | ADAPT (de-hardcode via profile) |
 | Phase 2 dev-server + doc-file blockers | `hooks/hooks.json` PreToolUse (tmux block, .md block) | ADAPT |
 | Phase 2 Stop audit, PR-URL capture | `hooks/hooks.json` Stop + PostToolUse(Bash) | ADAPT |
