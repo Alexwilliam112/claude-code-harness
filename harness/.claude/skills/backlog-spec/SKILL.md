@@ -19,6 +19,7 @@ size: S                  # S | M | L (L = consider splitting)
 attempts: 0
 pr_url: null
 rigor_override: null     # optionally force lean|standard|full for this item
+model_tier: null         # optional runner override, e.g. "opus high" | "haiku low" | "sonnet max"
 ---
 
 ## Story
@@ -51,4 +52,6 @@ As a <role>, I want <capability>, so that <benefit>. (+ why now)
 5. No open questions inside the spec — a spec with a "?" isn't ready; resolve or keep draft.
 
 ## Status flow
-`draft` → (DoR met, human ratifies) → `ready` → runner/sprint takes it → `in-progress` → gates green + PR → `needs-review` → human approves/merges → `done`. Any unresolvable point → `blocked` + entry in `runs/<date>-DECISIONS.md`; answer returns it to `ready`.
+`draft` → (DoR met, human ratifies) → `ready` → runner/sprint takes it → `in-progress` → gates green + PR → `needs-review` → human approves/merges → `done`. Any unresolvable point → `blocked` + entry in `runs/<date>-DECISIONS.md`; answering returns it to `ready` (also reset `attempts: 0`).
+
+Work is never lost: every failed/interrupted attempt is WIP-committed to the item's branch (`harness/<id>`); the next attempt resumes from that branch tip instead of rebuilding.

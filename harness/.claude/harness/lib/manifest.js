@@ -76,6 +76,18 @@ const RUNNER_DEFAULTS = {
   per_item_timeout_minutes: 30,
   per_item_max_turns: 100,
   max_attempts: 2,
+  // Token discipline: unattended work runs on a fixed, deliberate tier —
+  // never silently on the user's (possibly most-expensive) session default.
+  // Per-item override via spec frontmatter `model_tier` (e.g. "opus high").
+  model: 'sonnet',
+  effort: 'high',
+  run_budget_usd: null,               // hard ceiling per run; null = no cap
+  // Resilience:
+  rate_limit_sleep_minutes: 60,       // backoff on provider rate limit (attempt not consumed)
+  circuit_breaker_threshold: 3,       // consecutive hard failures before cooldown
+  circuit_breaker_sleep_minutes: 15,
+  watchdog_grace_seconds: 90,         // result-file written -> grace before terminating lingering session
+  narrate: true,                      // live one-line-per-tool-call narration
   base_branch: 'auto',
   worktree_root: 'auto',
   claude_bin: 'claude',

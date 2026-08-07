@@ -38,6 +38,7 @@ function parseSpec(file) {
     attempts: Number.isFinite(meta.attempts) ? meta.attempts : 0,
     pr_url: meta.pr_url || null,
     rigor_override: meta.rigor_override || null,
+    model_tier: meta.model_tier || null,
     body,
   };
 }
@@ -71,6 +72,71 @@ function runnable(specs) {
       return d && (d.status === 'done' || d.status === 'needs-review');
     });
   });
+}
+
+/**
+ * Select up to `max` items for one run. Unlike runnable(), this admits whole
+ * dependency CHAINS: an item qualifies when each dependency is already
+ * done/needs-review OR is itself selected (the pool gates actual start order
+ * on real outcomes). Items are taken in topological order; an item whose
+ * dependency didn't fit under the cap is not taken.
+ */
+function selectForRun(specs, max) {
+  const byId = Object.fromEntries(specs.map((s) => [s.id, s]));
+  const eligible = specs.filter((s) => s.status === 'ready' && dorCheck(s).ok);
+  const eligibleIds = new Set(eligible.map((s) => s.id));
+  const admissible = new Set();
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const s of eligible) {
+      if (admissible.has(s.id)) continue;
+      const ok = s.depends_on.every((d) => {
+        const dep = byId[d];
+        return (dep && ['done', 'needs-review'].includes(dep.status)) ||
+               (eligibleIds.has(d) && admissible.has(d));
+      });
+      if (ok) { admissible.add(s.id); grew = true; }
+    }
+  }
+  const ordered = topoSort(specs.filter((s) => admissible.has(s.id)));
+  const taken = new Set();
+  const out = [];
+  for (const s of ordered) {
+    if (out.length >= max) break;
+    const depsOk = s.depends_on.every((d) => {
+      const dep = byId[d];
+      return (dep && ['done', 'needs-review'].includes(dep.status)) || taken.has(d);
+    });
+    if (depsOk) { taken.add(s.id); out.push(s); }
+  }
+  return out;
+}
+
+/**
+ * Diagnose ready items that can NOT run: dead/missing/unratified dependencies,
+ * failed DoR. Silent stranding is how whole subtrees die unnoticed — always
+ * surface this in the journal and preflight.
+ */
+function diagnoseStranded(specs, selectedIds) {
+  const byId = Object.fromEntries(specs.map((s) => [s.id, s]));
+  const out = [];
+  for (const s of specs) {
+    if (s.status !== 'ready' || selectedIds.has(s.id)) continue;
+    const reasons = [];
+    const dor = dorCheck(s);
+    if (!dor.ok) reasons.push(...dor.problems.map((p) => `DoR: ${p}`));
+    for (const d of s.depends_on) {
+      const dep = byId[d];
+      if (!dep) reasons.push(`dependency ${d} is MISSING from the queue`);
+      else if (dep.status === 'blocked') reasons.push(`dependency ${d} is blocked (needs a human decision)`);
+      else if (dep.status === 'draft') reasons.push(`dependency ${d} is still draft (not ratified)`);
+      else if (!['done', 'needs-review', 'ready'].includes(dep.status)) reasons.push(`dependency ${d} is ${dep.status}`);
+    }
+    if (!reasons.length) reasons.push('did not fit under max_items this run (or its dependency chain is circular — check depends_on)');
+    out.push({ id: s.id, title: s.title, reasons });
+  }
+  return out;
 }
 
 /** Topological order (by depends_on), ties broken by priority then id. */
@@ -130,4 +196,4 @@ Statuses: draft → ready → in-progress → needs-review → done; blocked nee
   return specs.length;
 }
 
-module.exports = { STATUSES, normId, loadAll, parseSpec, dorCheck, runnable, topoSort, updateSpec, regenIndex };
+module.exports = { STATUSES, normId, loadAll, parseSpec, dorCheck, runnable, selectForRun, diagnoseStranded, topoSort, updateSpec, regenIndex };

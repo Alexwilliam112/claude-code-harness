@@ -7,6 +7,8 @@ description: The /verify methodology — profile-driven gate sequence (build, ty
 
 All commands come from the detected profile (`.claude/project-profile.json`); skip gates whose command is absent (and say so). Tier from `.claude/ARCHITECTURE.md`.
 
+Token discipline: pipe potentially long outputs through `| tail -40` (build logs, full test runs) — you need the verdict and the failures, not the scrollback. Scope test runs to changed areas on `quick`/`pre-commit`; the full suite belongs to `full`/`pre-pr`.
+
 ## Gate sequence (stop at first hard failure)
 1. **Build** — `commands.build`. Fail → stop, report, fix (or hand to build-fixer).
 2. **Typecheck** — `commands.typecheck`. All errors with file:line.

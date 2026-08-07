@@ -18,6 +18,8 @@ The harness is BUILT and smoke-tested: `harness/` (copy-paste payload: CLAUDE.md
 
 **Not yet built** (the remaining unticked work): plugin/marketplace manifests, PR-URL capture hook, manifest drift-check heuristics, contexts (dev/research/review), statusline, MCP catalog, language pattern packs (js-ts/python/go/rust), committed fixture test-suite (Phase 9 — smoke tests were run manually), sprint metrics trends, native-memory split.
 
+**v0.1.1 (2026-08-08)** — runner hardening, patterned on `.local/task-queue-runner.js` (a battle-tested production queue runner): SIGINT/SIGTERM cleanup, boot-time crash reconciliation, real retries with WIP-preserved resume branches (work is never rebuilt from zero), rate-limit backoff (attempt not consumed), circuit breaker, completion validation + leftover auto-commit, completion watchdog, stranded-item diagnosis, stream-json narration. Token discipline: fixed model/effort tier for unattended runs + per-spec `model_tier`, `run_budget_usd` ceiling, efficiency contract in prompts (scoped tests, cite green checks, no gold-plating). Fixed two v0.1.0 bugs: dependency chains were never selected within one run; the pool treated a *blocked* dependency as satisfied. Verified end-to-end with a fake-claude shim across 10 failure scenarios.
+
 ---
 
 ## Phase 0 — Foundation & Packaging
