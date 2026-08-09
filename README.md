@@ -2,7 +2,7 @@
 
 A universal, stack-agnostic Claude Code harness — install once into any repo (JS/TS, Python, Go, Rust, PHP, Ruby, JVM, …) and get the same enterprise-grade workflow with zero per-repo harness customization. **Detect, never assume**: every hook, command, and agent resolves the repo's real toolchain at runtime.
 
-Distilled from [everything-claude-code](https://github.com/affaan-m/everything-claude-code) (see `PLAN.md` for the full design and reuse map), rebuilt around three ideas it lacked: a **detection layer**, a **repo manifest with rigor tiers**, and an **SDLC loop with autonomous execution**.
+Distilled from [everything-claude-code](https://github.com/affaan-m/everything-claude-code), rebuilt around three ideas it lacked: a **detection layer**, a **repo manifest with rigor tiers**, and an **SDLC loop with autonomous execution**.
 
 ## Install
 
@@ -53,6 +53,5 @@ Runner never touches the default branch, never lowers a gate, never waits on a h
 ```
 harness/          the copy-paste payload (CLAUDE.md + .claude/)
 install.sh        copies harness/ into a target repo, idempotently
-PLAN.md           full design doc + status + reuse map vs the reference
 .local/           reference repo studied (gitignored)
 ```
