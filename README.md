@@ -18,7 +18,7 @@ cd /path/to/your/project && claude
 
 | Layer | File | Role |
 |---|---|---|
-| Detection | `.claude/project-profile.json` (auto) | languages, package managers, canonical build/test/lint/format/typecheck/dev commands — priority: env > overrides > manifests > lockfiles > Makefile/justfile |
+| Detection | `.claude/project-profile.json` (auto-generated, committed) | languages, package managers, canonical build/test/lint/format/typecheck/dev commands — priority: env > overrides > manifests > lockfiles > Makefile/justfile. Content-hash fingerprint: regenerates only when manifests actually change |
 | Manifest | `.claude/ARCHITECTURE.md` | what the project IS: type, stack, architecture, criticality, **rigor tier** (lean / standard / full) that scales every requirement |
 | Agent tuning | `.claude/agents-config.json` | per-agent model & effort, applied to agent frontmatter by script |
 | Runner | `.claude/runner.json` | unattended-run budgets, concurrency, permission surface |

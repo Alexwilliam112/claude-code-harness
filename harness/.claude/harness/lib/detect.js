@@ -15,13 +15,17 @@
  *   node detect.js --json     print profile JSON
  *   node detect.js --refresh  ignore cache, re-detect
  *
- * Cache: .claude/project-profile.json (invalidated when manifest mtimes change).
+ * Cache: .claude/project-profile.json (invalidated when manifest contents
+ * change). Committed to git — the fingerprint hashes file contents, not
+ * mtimes, so a fresh clone that matches the committed manifests reuses the
+ * committed profile instead of rewriting it.
  */
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const crypto = require('crypto');
 const u = require('./utils');
 
 const SCHEMA_VERSION = 1;
@@ -37,7 +41,10 @@ const MANIFEST_FILES = [
 
 function fingerprint(dir) {
   return MANIFEST_FILES.map((f) => {
-    try { return `${f}:${fs.statSync(path.join(dir, f)).mtimeMs}`; } catch { return null; }
+    try {
+      const digest = crypto.createHash('sha1').update(fs.readFileSync(path.join(dir, f))).digest('hex');
+      return `${f}:${digest.slice(0, 12)}`;
+    } catch { return null; }
   }).filter(Boolean).join('|');
 }
 

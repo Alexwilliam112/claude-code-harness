@@ -61,7 +61,7 @@ chmod +x "$TARGET/.claude/harness/hooks/"*.js "$TARGET/.claude/harness/lib/"*.js
 # Idempotent .gitignore entries
 GITIGNORE="$TARGET/.gitignore"
 touch "$GITIGNORE"
-for entry in ".claude/sessions/" ".claude/project-profile.json" ".claude-harness-result.json" ".dev-logs/"; do
+for entry in ".claude/sessions/" ".claude-harness-result.json" ".dev-logs/"; do
   grep -qxF "$entry" "$GITIGNORE" || echo "$entry" >> "$GITIGNORE"
 done
 

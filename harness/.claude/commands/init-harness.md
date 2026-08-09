@@ -76,5 +76,5 @@ Idempotent — safe to re-run. `chmod +x dev.sh`. Verify each command exists bef
 
 ## 6. Docs & housekeeping
 - If README has no working setup section: add one (source of truth: what you just generated). Don't restructure an existing README.
-- Append to `.gitignore` (idempotently): `.claude/sessions/`, `.claude-harness-result.json`, `.dev-logs/`, `.claude/project-profile.json`.
+- Append to `.gitignore` (idempotently): `.claude/sessions/`, `.claude-harness-result.json`, `.dev-logs/`. Do NOT ignore `.claude/project-profile.json` — it is committed so the detected commands are canonical and reviewable; if a previous install added it to `.gitignore`, remove that line.
 - Summarize what was created and remind: backlog workflow starts with `/feature`.
