@@ -72,6 +72,8 @@
       "Bash(ls:*)",
       "Bash(node .claude/harness/lib/detect.js:*)",
       "Bash(node .claude/harness/lib/apply-agents-config.js:*)",
+      "Bash(node .claude/harness/runner/supervise.js --dry-run:*)",
+      "Bash(node .claude/harness/runner/supervise.js --status:*)",
       "Bash(node .claude/harness/runner/run-backlog.js --dry-run:*)",
       "WebSearch",
       "WebFetch"

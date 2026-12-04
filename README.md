@@ -21,32 +21,50 @@ cd /path/to/your/project && claude
 | Detection | `.claude/project-profile.json` (auto-generated, committed) | languages, package managers, canonical build/test/lint/format/typecheck/dev commands — priority: env > overrides > manifests > lockfiles > Makefile/justfile. Content-hash fingerprint: regenerates only when manifests actually change |
 | Manifest | `.claude/ARCHITECTURE.md` | what the project IS: type, stack, architecture, criticality, **rigor tier** (lean / standard / full) that scales every requirement |
 | Agent tuning | `.claude/agents-config.json` | per-agent model & effort, applied to agent frontmatter by script |
-| Runner | `.claude/runner.json` | unattended-run budgets, concurrency, permission surface |
+| Runner | `.claude/runner.json` | integration branch, parallelism, model tier, sprint budget, permission surface |
 
 ## What's inside `harness/`
 
-- **10 agents** — planner, architect, explorer, code-reviewer, security-reviewer, test-guide, build-fixer, e2e-runner, refactor-cleaner, doc-updater. All profile-aware, models set per repo.
-- **19 commands** — `/init-harness`, `/profile`, `/verify`, `/plan`, `/tdd`, `/code-review`, `/build-fix`, `/refactor-clean`, `/test-coverage`, `/checkpoint`, `/eval`, `/learn`, `/orchestrate`, `/update-docs`, `/feature`, `/backlog`, `/sprint`, `/sprint-review`, `/run-backlog`.
-- **6 rules** (loaded every session via CLAUDE.md) — core, testing, style, git, orchestration, context economy. Tier-scaled.
+- **11 agents** — planner, architect, **arbiter** (decision authority), explorer, code-reviewer, security-reviewer, test-guide, build-fixer, e2e-runner, refactor-cleaner, doc-updater. Pinned to exact model IDs per the model policy (never haiku: sonnet for mechanical work, opus for everything substantive).
+- **18 commands** — `/init-harness`, `/profile`, `/verify`, `/plan`, `/tdd`, `/code-review`, `/build-fix`, `/refactor-clean`, `/test-coverage`, `/checkpoint`, `/eval`, `/learn`, `/orchestrate`, `/update-docs`, `/feature`, `/backlog`, `/sprint`, `/sprint-review`.
+- **6 rules** (loaded every session via CLAUDE.md) — core, testing, style, git (main → dev → feature branching SOP), orchestration (incl. delegated deciding and delegation economy), context economy. Tier-scaled.
 - **7 skills** — verification-loop, tdd-workflow, code-review-checklist, security-review, eval-harness, strategic-compact, backlog-spec. Plus `skills/learned/` grown by `/learn`.
-- **6 hooks** (`.claude/settings.json` → `.claude/harness/hooks/`) — session briefing on start, session persistence on end, pre-compact state save, dev-server & force-push guards, stray-doc blocker, post-edit format/typecheck/debug-artifact feedback, stop-time secret audit. All zero-dep Node, cross-platform, fail-open.
-- **SDLC runner** (`.claude/harness/runner/`) — executes `ready` backlog items unattended: isolated git worktree + branch per item, headless Claude session with hard time/turn budgets, gates enforced, one PR per item, blockers written to `runs/<date>-DECISIONS.md` (the run never stalls or waits on a human), journal for `/sprint-review`. Hardened for real overnight runs: **work is never lost** (failed/interrupted attempts are WIP-committed to `harness/<id>` and resumed, not rebuilt), retries up to `max_attempts`, rate-limit backoff that doesn't consume attempts, circuit breaker on consecutive systemic failures, boot-time crash reconciliation, completion validation (a "completed" claim with an empty branch doesn't count), completion watchdog for finished-but-lingering sessions, SIGINT/SIGTERM cleanup (sessions killed, WIP preserved, items released), stranded-item diagnosis, live per-tool-call narration. Token-disciplined: unattended sessions run on a fixed model/effort tier (`runner.json`, default sonnet/high — never your session default) with per-item `model_tier` overrides, an optional `run_budget_usd` hard ceiling, and an efficiency contract in every prompt (scoped tests, no re-running green checks, no gold-plating).
+- **7 hooks** (`.claude/settings.json` → `.claude/harness/hooks/`) — session briefing on start (incl. a live sprint), session persistence on end, pre-compact state save, dev-server & force-push guards, stray-doc blocker, post-edit format/typecheck/debug-artifact feedback, subagent economy nudges, stop-time secret audit. All zero-dep Node, cross-platform, fail-open.
+- **Decision doctrine** (`.claude/harness/decision-doctrine.md`) — the owner's standing delegation: security first, then long-term architecture; floor rules no option may break; the short list of hard limits that are parked rather than decided. Shared by the arbiter agent and the runner's decide pass so both rule alike.
+- **Sprint runner** (`.claude/harness/runner/`) — see below. Committed zero-dep test suite (`bash .claude/harness/test.sh`), including an end-to-end sprint driven by a fake `claude` binary.
+
+## The sprint runner — one automated, independent runner
+
+There is no attended/unattended split. `/sprint <scope> parallel <N>` launches one detached process that owns the whole loop:
+
+```
+sprint.sh (keepalive) → supervise.js (runner) → run-backlog.js (builder, N parallel headless sessions)
+
+ratify   scoped drafts that pass the Definition of Ready → ready
+build    worktree + harness/<id> branch per item, cut from dev; dependency branches merged in first;
+         retries resume from WIP; rate-limit backoff; circuit breaker; completion watchdog
+decide   blocked items ruled on under the doctrine → spec amended, journalled, back to ready;
+         reserved categories / repeat offenders parked (never retried forever)
+integrate  serially, in dependency order: merge --no-ff into dev → sync deps → typecheck/lint/test
+         on the MERGED tree → one bounded repair session → green: done + push, red: roll back
+report   runs/<date>-sprint.md — shipped, decided on your behalf, parked, stranded, spend
+```
+
+Self-healing: the keepalive restarts a dead runner; a dead builder is respawned; an interrupted, unpushed merge is rolled back on restart; Ctrl-C/`/sprint stop` commits WIP and releases items. A sprint budget (`sprint_budget_usd` or `budget $X`) is a hard ceiling across builds, decisions and repairs.
 
 ## The SDLC loop
 
 ```
-/feature  → spec with machine-checkable acceptance criteria (Definition of Ready gate)
-/backlog  → groom, order, ratify ready
-/sprint   → attended: parallel agent team, blockers escalate to you live
-/run-backlog → unattended (overnight): PRs + evidence wait for morning
-/sprint-review → approve/merge, answer parked decisions, items re-queue
+/feature        → spec with machine-checkable acceptance criteria (Definition of Ready)
+/backlog        → groom, order
+/sprint <ids> parallel <N> → the runner ships to dev, autonomously
+/sprint-review  → audit the runner's rulings, answer parked items, re-queue
+release         → PR dev → main, merged by a human
 ```
-
-Only humans flip specs to `ready` and items to `done`. First unattended runs are gated behind a supervised dry-run.
 
 ## Safety defaults
 
-Runner never touches the default branch, never lowers a gate, never waits on a human; permission surface is an explicit allowlist (`runner.json`), never skip-permissions. Hooks block foreground dev servers, force-pushes to main, stray doc files, and committed secrets.
+The runner never touches the default branch, never lowers a gate, never force-pushes, never deploys, never waits on a human; it refuses a dirty tree and refuses the default branch as its base. Its permission surface is an explicit allowlist (`runner.json`), never skip-permissions. Hooks block foreground dev servers, force-pushes to main, stray doc files, and committed secrets.
 
 ## Repo layout
 

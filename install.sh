@@ -56,12 +56,22 @@ while IFS= read -r -d '' src_file; do
 done < <(find "$SRC" -type f -print0)
 
 chmod +x "$TARGET/.claude/harness/hooks/"*.js "$TARGET/.claude/harness/lib/"*.js \
-         "$TARGET/.claude/harness/runner/run-backlog.js" 2>/dev/null || true
+         "$TARGET/.claude/harness/runner/"*.js "$TARGET/.claude/harness/runner/"*.sh \
+         "$TARGET/.claude/harness/test.sh" 2>/dev/null || true
+
+# Superseded by /sprint (single autonomous runner) in v0.3.0.
+if [[ -f "$TARGET/.claude/commands/run-backlog.md" ]] && grep -q "unattended backlog runner" "$TARGET/.claude/commands/run-backlog.md"; then
+  rm "$TARGET/.claude/commands/run-backlog.md" && echo "  removed superseded command: .claude/commands/run-backlog.md (use /sprint)"
+fi
 
 # Idempotent .gitignore entries
 GITIGNORE="$TARGET/.gitignore"
 touch "$GITIGNORE"
-for entry in ".claude/sessions/" ".claude-harness-result.json" ".dev-logs/"; do
+# Runner process state stays local; journals, reports and DECISIONS are committed.
+for entry in ".claude/sessions/" ".claude-harness-result.json" ".dev-logs/" \
+             ".claude/backlog/runs/*.pid" ".claude/backlog/runs/.*.pid" \
+             ".claude/backlog/runs/.builder-result.json" ".claude/backlog/runs/.supervisor-state.json" \
+             ".claude/backlog/runs/*.log"; do
   grep -qxF "$entry" "$GITIGNORE" || echo "$entry" >> "$GITIGNORE"
 done
 
@@ -72,4 +82,4 @@ echo ""
 echo "next steps:"
 echo "  1. cd $TARGET && claude"
 echo "  2. run /init-harness   (captures stack & architecture, sets rigor tier, generates dev.sh)"
-echo "  3. define work with /feature, run it with /sprint or /run-backlog"
+echo "  3. define work with /feature, then run it: /sprint <ids> parallel <N>"

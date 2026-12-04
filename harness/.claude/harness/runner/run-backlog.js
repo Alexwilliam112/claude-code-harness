@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 /**
- * Unattended backlog runner — executes ready backlog items in isolated git
- * worktrees via headless Claude Code sessions. One PR per completed item.
+ * The BUILDER — executes ready backlog items in isolated git worktrees via
+ * headless Claude Code sessions, K at a time. It is the build stage of the
+ * sprint runner (supervise.js), which spawns it, integrates what it finishes,
+ * decides what it blocks, and respawns it while work remains. Run it directly
+ * only for --dry-run inspection; /sprint is the entry point.
  *
  * Hard rules: never touches the default branch, never lowers a gate, never
  * waits on a human — blockers go to runs/<date>-DECISIONS.md and the run
@@ -20,11 +23,8 @@
  *   checks, no gold-plating).
  *
  * Usage:
- *   node run-backlog.js [--max-items N] [--concurrency K] [--dry-run]
- *                       [--clean-orphans] [--quiet]
- *
- * First runs MUST be supervised: --dry-run, then a single-item watched run,
- * before any scheduled overnight execution.
+ *   node run-backlog.js [--max-items N] [--concurrency K] [--only IDS]
+ *                       [--budget USD] [--dry-run] [--clean-orphans] [--quiet]
  */
 'use strict';
 
@@ -32,7 +32,7 @@ const path = require('path');
 const fs = require('fs');
 const u = require('../lib/utils');
 const { loadProfile, summarize } = require('../lib/detect');
-const { loadManifest, rigor, loadRunnerConfig } = require('../lib/manifest');
+const { loadManifest, rigor, loadRunnerConfig, resolveBaseBranch } = require('../lib/manifest');
 const backlog = require('./lib/backlog');
 const worktree = require('./lib/worktree');
 const headless = require('./lib/headless');
@@ -42,21 +42,22 @@ function arg(name, fallback) {
   const i = process.argv.indexOf(name);
   return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
 }
-const FLAGS = ['--max-items', '--concurrency', '--only', '--dry-run', '--clean-orphans', '--quiet'];
-const VALUE_FLAGS = ['--max-items', '--concurrency', '--only'];
+const FLAGS = ['--max-items', '--concurrency', '--only', '--budget', '--dry-run', '--clean-orphans', '--quiet'];
+const VALUE_FLAGS = ['--max-items', '--concurrency', '--only', '--budget'];
 
-const USAGE = `Usage: node run-backlog.js [--max-items N] [--concurrency K] [--only IDS] [--dry-run] [--clean-orphans] [--quiet]
+const USAGE = `Usage: node run-backlog.js [--max-items N] [--concurrency K] [--only IDS] [--budget USD] [--dry-run] [--clean-orphans] [--quiet]
 
   --max-items N      how many ready items this run may take (default: runner.json)
   --concurrency K    how many run at once (default: runner.json)
   --only IDS         restrict the run to these comma-separated item ids (their
                      dependencies must already be done/needs-review or listed too)
+  --budget USD       spend ceiling for this batch (the sprint runner passes what is left)
   --dry-run          print the selection and the first item's prompt, run nothing
   --clean-orphans    remove leftover worktrees before starting (branches survive)
   --quiet            suppress live session narration
 
 This command SPENDS MONEY and writes commits. There is no confirmation prompt —
-use --dry-run first. Never pipe it through head/grep: killing the supervisor on
+use --dry-run first, and normally launch through /sprint. Never pipe it through head/grep: killing it on
 SIGPIPE orphans its sessions with no timeout and no result reconciliation.`;
 
 // An unrecognized flag must never fall through to a live run: `--help` once
@@ -428,7 +429,29 @@ async function main() {
   const cfg = loadRunnerConfig(repoDir);
   cfg.max_items = parseInt(arg('--max-items', cfg.max_items), 10);
   cfg.concurrency = parseInt(arg('--concurrency', cfg.concurrency), 10);
-  const baseBranch = cfg.base_branch === 'auto' ? u.defaultBranch(repoDir) : cfg.base_branch;
+  if (arg('--budget', null) != null) cfg.run_budget_usd = Number(arg('--budget', null));
+  const baseBranch = resolveBaseBranch(repoDir, cfg);
+  if (baseBranch === u.defaultBranch(repoDir)) {
+    console.error(`base_branch resolves to the default branch (${baseBranch}) — the runner builds on an integration branch only. Set runner.json base_branch (default "dev").`);
+    process.exit(2);
+  }
+  if (!DRY_RUN && !u.run(`git rev-parse --verify --quiet refs/heads/${baseBranch}`, { cwd: repoDir }).ok) {
+    console.error(`integration branch ${baseBranch} does not exist — launch through /sprint (the sprint runner creates it).`);
+    process.exit(2);
+  }
+
+  // Pid + spend files: the sprint runner tracks THIS process by pid (never by
+  // process name, which would see other repos' runners) and folds the batch's
+  // spend into the sprint budget when it exits.
+  const pidFile = path.join(u.runsDir(repoDir), '.builder.pid');
+  const resultFile = path.join(u.runsDir(repoDir), '.builder-result.json');
+  const writeBuilderResult = (spentUsd) => { try { u.writeJson(resultFile, { spentUsd, endedAt: u.dateTimeString() }); } catch { /* best effort */ } };
+  if (!DRY_RUN) {
+    u.writeFile(pidFile, String(process.pid));
+    process.on('exit', () => {
+      try { if (u.readFile(pidFile) === String(process.pid)) fs.unlinkSync(pidFile); } catch { /* gone */ }
+    });
+  }
 
   if (CLEAN_ORPHANS) {
     for (const orphan of worktree.listOrphans(repoDir, cfg.worktree_root)) {
@@ -467,7 +490,7 @@ async function main() {
 
   if (!eligible.length) {
     console.log('Nothing runnable.');
-    backlog.regenIndex(repoDir);
+    if (!DRY_RUN) backlog.regenIndex(repoDir);
     return;
   }
 
@@ -525,6 +548,7 @@ async function main() {
       journal.push(...entry, `- interrupted by ${sig} before completion — WIP preserved, released to ready`);
       ctx.openEntries.delete(id);
     }
+    writeBuilderResult(ctx.spentUsd);
     try {
       u.appendFile(path.join(u.runsDir(repoDir), `${u.dateString()}-run.md`),
         journal.join('\n') + `\n\n## Interrupted by ${sig} at ${u.dateTimeString()} — spent $${ctx.spentUsd.toFixed(2)}\n`);
@@ -561,6 +585,7 @@ async function main() {
   }
   journal.push(`\n## Summary\n- needs-review: ${done.length}\n- blocked: ${blocked.length}\n- deferred/not started: ${deferred.length + skipped.length}\n- spent: $${ctx.spentUsd.toFixed(2)}${cfg.run_budget_usd ? ` of $${cfg.run_budget_usd}` : ''}`);
   u.appendFile(path.join(u.runsDir(repoDir), `${stamp}-run.md`), journal.join('\n') + '\n');
+  writeBuilderResult(ctx.spentUsd);
 
   const decisionsFile = appendDecisions(repoDir, blocked.map((b) => ({ ...b, title: (byId[b.id] || {}).title })));
 
