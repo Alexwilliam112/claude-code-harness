@@ -172,6 +172,9 @@ async function main() {
     const text = fs.readFileSync(path.join(dir, '.claude/backlog/runs', report), 'utf8');
     assert.match(text, /## Shipped[^\n]*\(2\)/);
     assert.match(text, /spent: \$0\.10/, 'builder spend folded into the sprint total');
+    const journal = fs.readFileSync(path.join(dir, '.claude/backlog/runs', fs.readdirSync(path.join(dir, '.claude/backlog/runs')).find((f) => f.endsWith('-run.md'))), 'utf8');
+    assert.ok(!/integrated dependency branches/.test(journal),
+      'a dependent must be cut from base AFTER its dependency was merged, never by merging the sibling branch');
   });
 
   process.stdout.write(`\n${passed} passed, ${failures.length} failed\n`);

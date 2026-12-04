@@ -111,6 +111,8 @@
       "Bash(node .claude/harness/lib/apply-agents-config.js:*)",
       "Bash(node .claude/harness/runner/supervise.js --dry-run:*)",
       "Bash(node .claude/harness/runner/supervise.js --status:*)",
+      "Bash(.claude/harness/runner/sprint.sh --detach:*)",
+      "Bash(node .claude/harness/runner/supervise.js --stop:*)",
       "Bash(node .claude/harness/runner/run-backlog.js --dry-run:*)",
       "WebSearch",
       "WebFetch",

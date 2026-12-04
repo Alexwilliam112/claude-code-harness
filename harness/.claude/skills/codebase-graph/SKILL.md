@@ -32,9 +32,12 @@ checkout's path — pass it explicitly: `graphify query "<q>" --graph <path>/gra
 The runner refreshes that graph after every merge into `dev`.
 
 ## Build / refresh — `/graph build` or `node .claude/harness/lib/graph.js build`
-Runs `graphify extract . --code-only` (incremental via graphify's own cache). Exclusions: `.gitignore`
-is honoured; add project rules to a root `.graphifyignore` (one pattern per line — e.g. `package.json`
-in npm monorepos to keep dependency nodes out, generated code, fixtures, vendored trees).
+Runs `graphify extract . --code-only` (incremental via graphify's own cache), then
+`graphify cluster-only . --no-viz` for `GRAPH_REPORT.md` — both model-free under
+`GRAPHIFY_BACKEND=none` (the report prints `Token cost: 0 input · 0 output`). Exclusions: `.gitignore`
+is honoured; the build ensures a root `.graphifyignore` excludes `.claude/` (the harness's own code
+would otherwise dominate the graph) and `graphify-out/`. Add project rules there, one pattern per line
+— generated code, fixtures, vendored trees, `package.json` in npm monorepos.
 
 ## Privacy — non-negotiable (organisation data-handling rules apply)
 - **Code-only, local, always by default.** The harness runs every graphify process with

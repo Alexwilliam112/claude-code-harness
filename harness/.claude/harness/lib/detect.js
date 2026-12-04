@@ -59,8 +59,10 @@ function detectJsPackageManager(dir, pkg) {
   for (const [file, pm] of locks) if (u.exists(path.join(dir, file))) return { name: pm, source: 'lockfile' };
   const global = u.readJson(path.join(os.homedir(), '.claude', 'package-manager.json'));
   if (global && global.packageManager) return { name: global.packageManager, source: 'global-config' };
-  for (const pm of ['pnpm', 'bun', 'yarn', 'npm']) if (u.commandExists(pm)) return { name: pm, source: 'fallback' };
-  return { name: 'npm', source: 'default' };
+  // No lockfile and no declaration: npm, which ships with node. Picking whichever
+  // manager happens to be installed on this machine is an assumption, and it made
+  // the sprint runner create a pnpm-lock.yaml in an npm project (live POC).
+  return { name: 'npm', source: 'default (no lockfile)' };
 }
 
 function hasDep(pkg, name) {

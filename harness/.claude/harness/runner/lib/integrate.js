@@ -26,6 +26,8 @@
  */
 'use strict';
 
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const u = require('../../lib/utils');
 const gates = require('./gates');
@@ -56,6 +58,18 @@ async function git(repoDir, args, opts = {}) {
   return last;
 }
 
+/**
+ * Pass a multi-line commit message to git via a file. A JSON-quoted `-m "…"`
+ * reaches git with literal `\n` sequences (live POC: every merge subject read
+ * "merge: item 6 — …\n\nIntegrated by…").
+ */
+async function gitWithMessage(repoDir, argsBefore, message) {
+  const file = path.join(os.tmpdir(), `harness-msg-${process.pid}-${Date.now()}.txt`);
+  fs.writeFileSync(file, message.endsWith('\n') ? message : `${message}\n`);
+  try { return await git(repoDir, `${argsBefore} -F ${JSON.stringify(file)}`); }
+  finally { try { fs.unlinkSync(file); } catch { /* gone */ } }
+}
+
 function currentBranch(repoDir) {
   const r = u.run('git rev-parse --abbrev-ref HEAD', { cwd: repoDir });
   return r.ok ? r.output.trim() : null;
@@ -80,7 +94,7 @@ async function commitBookkeeping(repoDir, message) {
   const dirty = u.run('git status --porcelain -- .claude', { cwd: repoDir });
   if (!dirty.ok || !dirty.output.trim()) return false;
   await git(repoDir, 'add .claude');
-  const res = await git(repoDir, `commit -q -m ${JSON.stringify(message)}`);
+  const res = await gitWithMessage(repoDir, 'commit -q', message);
   return res.ok;
 }
 
@@ -193,7 +207,7 @@ async function integrateItem(repoDir, spec, cfg, deps = {}) {
 
   // --- merge ----------------------------------------------------------
   log(`[integrate] ${spec.id}: merging ${branch} into ${baseBranch}`);
-  let merge = await git(repoDir, `merge --no-ff ${branch} -m ${JSON.stringify(mergeCommitMessage(spec))}`);
+  let merge = await gitWithMessage(repoDir, `merge --no-ff ${branch}`, mergeCommitMessage(spec));
 
   if (!merge.ok) {
     const files = conflictedFiles(repoDir);

@@ -43,7 +43,7 @@ function arg(name, fallback) {
   const i = process.argv.indexOf(name);
   return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
 }
-const FLAGS = ['--max-items', '--concurrency', '--only', '--budget', '--dry-run', '--clean-orphans', '--quiet'];
+const FLAGS = ['--max-items', '--concurrency', '--only', '--budget', '--deps-integrated', '--dry-run', '--clean-orphans', '--quiet'];
 const VALUE_FLAGS = ['--max-items', '--concurrency', '--only', '--budget'];
 
 const USAGE = `Usage: node run-backlog.js [--max-items N] [--concurrency K] [--only IDS] [--budget USD] [--dry-run] [--clean-orphans] [--quiet]
@@ -53,6 +53,9 @@ const USAGE = `Usage: node run-backlog.js [--max-items N] [--concurrency K] [--o
   --only IDS         restrict the run to these comma-separated item ids (their
                      dependencies must already be done/needs-review or listed too)
   --budget USD       spend ceiling for this batch (the sprint runner passes what is left)
+  --deps-integrated  start an item only once every dependency is \`done\` (merged into the
+                     base branch); wait for in-flight dependencies instead of merging
+                     their branches (the sprint runner passes this)
   --dry-run          print the selection and the first item's prompt, run nothing
   --clean-orphans    remove leftover worktrees before starting (branches survive)
   --quiet            suppress live session narration
@@ -76,6 +79,7 @@ if (unknown.length) {
 
 const ONLY_IDS = (arg('--only', '') || '').split(',').map((s) => s.trim()).filter(Boolean);
 const DRY_RUN = process.argv.includes('--dry-run');
+const DEPS_INTEGRATED = process.argv.includes('--deps-integrated');
 const CLEAN_ORPHANS = process.argv.includes('--clean-orphans');
 const QUIET = process.argv.includes('--quiet');
 
@@ -563,14 +567,38 @@ async function main() {
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
 
+  // Under the sprint runner (--deps-integrated) a dependent starts only once its
+  // dependencies are `done` — merged into the base branch it is cut from — read
+  // fresh from disk, because the runner integrates while this batch runs.
+  // Starting on a merely finished (needs-review) dependency means merging its
+  // branch into the dependent, which conflicts with whatever else landed in base
+  // meanwhile (live POC: item 5 blocked on harness/2 vs item 3's merged change).
+  const liveStatus = () => Object.fromEntries(backlog.loadAll(repoDir).map((s) => [s.id, s.status]));
+  const budgetOut = () => cfg.run_budget_usd && ctx.spentUsd >= cfg.run_budget_usd;
   const results = await pool(
     eligible,
     Math.max(1, cfg.concurrency),
     (spec) => executeItem(spec, ctx),
     (spec) => {
-      if (cfg.run_budget_usd && ctx.spentUsd >= cfg.run_budget_usd) return false;
+      if (budgetOut()) return false;
+      if (DEPS_INTEGRATED) {
+        const st = liveStatus();
+        return spec.depends_on.every((d) => st[d] === 'done');
+      }
       return spec.depends_on.every((d) =>
         ctx.succeeded.has(d) || (byId[d] && ['done', 'needs-review'].includes(byId[d].status)));
+    },
+    {
+      pollMs: 15000,
+      // Worth waiting for: a dependency still building in this batch, or finished
+      // and about to be integrated by the runner. Anything else will not resolve here.
+      isWaiting: DEPS_INTEGRATED ? (spec, { pendingIds, inFlightIds }) => {
+        if (budgetOut()) return false;
+        const st = liveStatus();
+        return spec.depends_on.every((d) => st[d] === 'done'
+          || pendingIds.has(d) || inFlightIds.has(d)
+          || ['in-progress', 'needs-review'].includes(st[d]));
+      } : null,
     }
   );
 
