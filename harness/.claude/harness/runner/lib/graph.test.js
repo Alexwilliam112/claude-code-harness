@@ -107,13 +107,26 @@ test('status reports staleness, and the prompt block points worktrees at the mai
   withEnv({ PATH: `${bin}:${process.env.PATH}`, FAKE_GRAPHIFY_LOG: log }, () => graph.build(repo));
   const past = new Date(Date.now() - 3600 * 1000);
   fs.utimesSync(graph.graphFile(repo), past, past);
-  execSync('git -c user.email=t@t -c user.name=t commit -q --allow-empty -m later', { cwd: repo });
+  fs.writeFileSync(path.join(repo, 'app.js'), 'module.exports = 1;\n');
+  execSync('git add app.js && git -c user.email=t@t -c user.name=t commit -q -m later', { cwd: repo });
   const s = withEnv({ PATH: `${bin}:${process.env.PATH}` }, () => graph.status(repo));
   assert.strictEqual(s.exists, true);
   assert.strictEqual(s.stale, true, 'a commit after the build makes the graph stale');
   const block = withEnv({ PATH: `${bin}:${process.env.PATH}` }, () => graph.promptBlock(repo));
   assert.ok(block.includes(`--graph ${JSON.stringify(graph.graphFile(repo))}`), 'queries must target the main checkout graph');
   assert.match(block, /newer than the graph/);
+});
+
+test('backlog-only commits (.claude/) do not make the graph stale', () => {
+  const { repo, bin, log } = setup();
+  withEnv({ PATH: `${bin}:${process.env.PATH}`, FAKE_GRAPHIFY_LOG: log }, () => graph.build(repo));
+  const past = new Date(Date.now() - 3600 * 1000);
+  fs.utimesSync(graph.graphFile(repo), past, past);
+  fs.mkdirSync(path.join(repo, '.claude', 'backlog'), { recursive: true });
+  fs.writeFileSync(path.join(repo, '.claude', 'backlog', '001-x.md'), 'status: done\n');
+  execSync('git add .claude && git -c user.email=t@t -c user.name=t commit -q -m "chore(backlog): close item"', { cwd: repo });
+  const s = withEnv({ PATH: `${bin}:${process.env.PATH}` }, () => graph.status(repo));
+  assert.strictEqual(s.stale, false, `bookkeeping commit counted as code change (commitsSince=${s.commitsSince})`);
 });
 
 process.stdout.write(`\n${passed} passed, ${failures.length} failed\n`);

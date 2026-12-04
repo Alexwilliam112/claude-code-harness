@@ -93,7 +93,8 @@ async function main() {
     assert.strictEqual(res.status, 'integrated', `expected integrated, got ${res.status} (${res.reason})`);
     assert.notStrictEqual(sh('git rev-parse HEAD', dir).trim(), before, 'base did not advance');
     assert.ok(fs.existsSync(path.join(dir, 'feature.txt')), 'feature file missing after merge');
-    assert.match(sh('git log -1 --pretty=%s', dir), /^merge: item 101/, 'not a --no-ff merge commit');
+    assert.match(sh('git log -1 --pretty=%s', dir).trim(), /^merge: item 101 — item 101$/, 'subject is one clean line (no literal \\n)');
+    assert.match(sh('git log -1 --pretty=%b', dir), /^Integrated by the sprint runner/m, 'body on its own lines');
   });
 
   await test('RED GATES roll base back to the exact pre-merge commit', async () => {
@@ -361,6 +362,14 @@ async function main() {
     // No project-profile.json in the throwaway repo -> no package managers known.
     assert.deepStrictEqual(gates.syncDependencies(dir, ['frontend/package.json']), [],
       'installed without a detected package manager');
+  });
+
+  await test('a dependency-free package with no lockfile is not installed (no stray lockfile)', async () => {
+    const dir = makeRepo({ id: '112' });
+    fs.writeFileSync(path.join(dir, '.claude', 'project-profile.json'), JSON.stringify({ profile: { packageManagers: { js: 'npm' }, languages: ['javascript'] } }));
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'x', scripts: { test: 'node --test' } }));
+    assert.deepStrictEqual(gates.syncDependencies(dir, ['package.json']), []);
+    assert.ok(!fs.existsSync(path.join(dir, 'package-lock.json')));
   });
 
   process.stdout.write(`\n${passed} passed, ${failures.length} failed\n`);

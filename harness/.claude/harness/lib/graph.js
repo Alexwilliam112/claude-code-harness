@@ -75,7 +75,8 @@ function status(dir = u.projectDir()) {
   if (!out.exists) return out;
   const mtime = fs.statSync(graphPath).mtime;
   out.builtAt = mtime.toISOString();
-  const r = u.run(`git rev-list --count --since=${Math.floor(mtime.getTime() / 1000)} HEAD`, { cwd: dir });
+  // Commits that only touch .claude/ (backlog bookkeeping) cannot change the code graph.
+  const r = u.run(`git rev-list --count --since=${Math.floor(mtime.getTime() / 1000)} HEAD -- . ":(exclude).claude"`, { cwd: dir });
   if (r.ok) {
     out.commitsSince = parseInt(r.output, 10) || 0;
     out.stale = out.commitsSince > 0;

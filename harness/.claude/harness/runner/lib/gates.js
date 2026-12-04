@@ -86,6 +86,10 @@ const INSTALLERS = {
   js: {
     files: /(^|\/)(package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|bun\.lockb?)$/,
     marker: 'package.json',
+    // No lockfile and no declared dependencies -> nothing to install; installing
+    // anyway only mints an untracked lockfile.
+    needed: (cwd) => ['pnpm-lock.yaml', 'package-lock.json', 'yarn.lock', 'bun.lockb', 'bun.lock'].some((f) => u.exists(path.join(cwd, f)))
+      || (() => { const p = u.readJson(path.join(cwd, 'package.json')) || {}; return ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'].some((k) => p[k] && Object.keys(p[k]).length); })(),
     cmds: {
       pnpm: ['pnpm install --frozen-lockfile', 'pnpm install'],
       npm: ['npm ci', 'npm install'],
@@ -147,6 +151,7 @@ function syncDependencies(repoDir, changedFiles, opts = {}) {
     for (const dir of dirs) {
       const cwd = path.join(repoDir, dir);
       if (recipe.marker && !u.exists(path.join(cwd, recipe.marker))) continue;
+      if (recipe.needed && !recipe.needed(cwd)) continue;
       let res = null, used = null;
       for (const cmd of cmds) {
         used = cmd;
