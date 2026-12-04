@@ -31,7 +31,7 @@ is_repo_specific() {
     .claude/ARCHITECTURE.md|.claude/agents-config.json|.claude/runner.json|\
     .claude/profile-overrides.json|.claude/project-profile.json|\
     .claude/backlog/*|.claude/sessions/*|.claude/skills/learned/*|.claude/evals/*|\
-    .claude/graph.json) return 0 ;;
+    .claude/graph.json|.graphifyignore) return 0 ;;
     *) return 1 ;;
   esac
 }

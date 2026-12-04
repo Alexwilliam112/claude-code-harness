@@ -34,6 +34,9 @@ const DEFAULTS = {
   backend: 'none',              // 'none' = fully local code-only graph; 'ollama' = local semantic pass
   bin: 'graphify',
   build_cmd: 'extract . --code-only',
+  // extract writes graph.json only; the report (GRAPH_REPORT.md) comes from a
+  // clustering pass. With GRAPHIFY_BACKEND=none it labels communities without a model.
+  report_cmd: 'cluster-only . --no-viz',
   build_timeout_minutes: 15,
   refresh_after_merge: true,    // sprint runner rebuilds after each integration (best effort, never a gate)
 };
@@ -80,16 +83,37 @@ function status(dir = u.projectDir()) {
   return out;
 }
 
-/** Build/refresh the graph (incremental via graphify's own cache). Never throws. */
+/**
+ * The harness's own code must never dominate the project's graph: in a fresh
+ * install `.claude/harness/` is most of the code on disk (a 3-file project
+ * produced a 440-node graph of harness internals). graphify honours
+ * `.graphifyignore`, so make sure it excludes the harness and graph output.
+ */
+const REQUIRED_IGNORES = ['.claude/', 'graphify-out/'];
+function ensureIgnore(dir) {
+  const file = path.join(dir, '.graphifyignore');
+  const cur = u.readFile(file) || '';
+  const have = new Set(cur.split('\n').map((l) => l.trim()));
+  const missing = REQUIRED_IGNORES.filter((l) => !have.has(l));
+  if (!missing.length) return false;
+  const header = cur ? '' : '# graphify ignore rules (one pattern per line). The harness keeps its own files out of the graph.\n';
+  u.writeFile(file, `${cur}${cur && !cur.endsWith('\n') ? '\n' : ''}${header}${missing.join('\n')}\n`);
+  return true;
+}
+
+/** Build/refresh the graph (incremental via graphify's own cache) and its report. Never throws. */
 function build(dir = u.projectDir()) {
   const cfg = loadConfig(dir);
   if (!available(dir)) return { ok: false, skipped: true, output: `${cfg.bin} not on PATH or graph disabled` };
-  const res = u.run(`${cfg.bin} ${cfg.build_cmd}`, {
-    cwd: dir,
-    timeout: cfg.build_timeout_minutes * 60000,
-    env: graphEnv(cfg),
-  });
-  return { ok: res.ok && u.exists(graphFile(dir)), skipped: false, output: res.output.split('\n').slice(-15).join('\n') };
+  ensureIgnore(dir);
+  const opts = { cwd: dir, timeout: cfg.build_timeout_minutes * 60000, env: graphEnv(cfg) };
+  const res = u.run(`${cfg.bin} ${cfg.build_cmd}`, opts);
+  let output = res.output;
+  if (res.ok && cfg.report_cmd) {
+    const rep = u.run(`${cfg.bin} ${cfg.report_cmd}`, opts);
+    output += `\n${rep.output}`;
+  }
+  return { ok: res.ok && u.exists(graphFile(dir)), skipped: false, output: output.split('\n').slice(-15).join('\n') };
 }
 
 /**
@@ -108,7 +132,7 @@ A knowledge graph of this repo is built (code-only, local)${s.stale ? ` — ${s.
 Use it to find WHERE to look, then read only those files. The tree on disk stays the truth for exact code.`;
 }
 
-module.exports = { loadConfig, graphEnv, available, status, build, promptBlock, graphFile, reportFile, OUT_DIR, DEFAULTS };
+module.exports = { loadConfig, graphEnv, available, status, build, ensureIgnore, promptBlock, graphFile, reportFile, OUT_DIR, DEFAULTS, REQUIRED_IGNORES };
 
 if (require.main === module) {
   const dir = u.projectDir();

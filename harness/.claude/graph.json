@@ -5,12 +5,13 @@
     "backend: 'none' keeps the graph code-only and fully local (nothing leaves the machine). 'ollama' adds a",
     "  LOCAL semantic pass over docs. Any hosted provider sends file contents off-machine \u2014 do not set one",
     "  without data-protection sign-off for this repo's content.",
-    "build_cmd: arguments to graphify for a build/refresh. refresh_after_merge: the sprint runner rebuilds",
+    "build_cmd / report_cmd: graphify arguments for the build (graph.json) and the report pass (GRAPH_REPORT.md). refresh_after_merge: the sprint runner rebuilds",
     "  after each integration (best effort, never a gate)."
   ],
   "enabled": "auto",
   "backend": "none",
   "build_cmd": "extract . --code-only",
+  "report_cmd": "cluster-only . --no-viz",
   "build_timeout_minutes": 15,
   "refresh_after_merge": true
 }
