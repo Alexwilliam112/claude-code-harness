@@ -29,8 +29,9 @@ The owner gives two things — the **scope** and the **parallelism**. Everything
    - dirty working tree → commit it on a feature branch first if it is your work; if it is not yours,
      stop and tell the user (never stash or discard someone's changes);
    - `claude` not on PATH → stop and tell the user.
-3. **Launch detached** (survives this session ending):
-   `nohup .claude/harness/runner/sprint.sh --only <ids> --concurrency <N> [--budget X] >> .claude/backlog/runs/$(date +%F)-sprint.log 2>&1 &`
+3. **Launch detached** (survives this session ending) — exactly this one command, nothing chained
+   before or after it (it is allowlisted as-is; it creates the log directory itself):
+   `.claude/harness/runner/sprint.sh --detach --only <ids> --concurrency <N> [--budget X]`
 4. **Report once**: scope, parallelism, budget, base branch, log path, and how to check it
    (`/sprint status`), stop it (`/sprint stop`), and that the close report lands in
    `.claude/backlog/runs/<date>-sprint.md`. Do not poll it unless the user asks.

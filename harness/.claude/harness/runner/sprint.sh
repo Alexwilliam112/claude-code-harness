@@ -11,15 +11,25 @@
 #   3  fatal configuration error — restarting cannot fix it
 # Everything else (crash, 75 = reload after SIGTERM) restarts.
 #
-# Usage (what /sprint runs):
-#   nohup .claude/harness/runner/sprint.sh [--only IDS] [--concurrency K] [--budget USD] \
-#     >> .claude/backlog/runs/<date>-sprint.log 2>&1 &
+# Usage (what /sprint runs — one simple command, so it can be allowlisted):
+#   .claude/harness/runner/sprint.sh --detach [--only IDS] [--concurrency K] [--budget USD]
+# --detach re-launches this script under nohup, logging to
+# .claude/backlog/runs/<date>-sprint.log, prints the pid and returns at once.
 set -uo pipefail
 
 cd "$(dirname "$0")/../../.." || exit 1
 
 RUNS=".claude/backlog/runs"
 mkdir -p "$RUNS"
+
+if [ "${1:-}" = "--detach" ]; then
+  shift
+  LOG="$RUNS/$(date +%Y-%m-%d)-sprint.log"
+  nohup "$0" "$@" >> "$LOG" 2>&1 < /dev/null &
+  echo "sprint launched (keepalive pid $!) — log: $LOG"
+  echo "status: node .claude/harness/runner/supervise.js --status · stop: node .claude/harness/runner/supervise.js --stop"
+  exit 0
+fi
 echo $$ > "$RUNS/.keepalive.pid"
 trap 'rm -f "$RUNS/.keepalive.pid"' EXIT
 
