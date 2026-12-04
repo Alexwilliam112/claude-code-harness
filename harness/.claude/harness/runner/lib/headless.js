@@ -100,6 +100,10 @@ function runSession(opts) {
         // Finite ceiling for background-task waits at exit; "wait forever"
         // wedges sessions whose work is already committed.
         CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: process.env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS || '900000',
+        // Codebase graph privacy contract (lib/graph.js): a session that calls
+        // graphify itself must never pick an LLM provider from an ambient API key.
+        GRAPHIFY_BACKEND: process.env.GRAPHIFY_BACKEND || 'none',
+        GRAPHIFY_QUERY_LOG_DISABLE: '1',
       },
     });
     activeChildren.add(child);

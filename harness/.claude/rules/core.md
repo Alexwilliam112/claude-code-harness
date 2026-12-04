@@ -7,4 +7,4 @@
 5. **Errors are handled, not swallowed.** No empty catch blocks; failed operations surface actionable messages without leaking internals.
 6. **Small, focused diffs.** Solve the asked problem; no drive-by refactors mixed into feature commits. Match the surrounding code's style and idiom.
 7. **Respect the manifest.** `.claude/ARCHITECTURE.md` declares type, stack, architecture and rigor tier — conform, or propose changing it explicitly. Its rigor tier scales the testing/style rules; missing manifest = `standard`.
-8. **Destructive actions need the user.** Deletes of non-trivial code, force-ops, schema-destroying migrations, anything irreversible outward-facing: confirm first (unattended runs: mark blocked instead).
+8. **Destructive actions need the user.** Deletes of non-trivial code, force-ops, schema-destroying migrations, anything irreversible outward-facing: confirm first (sprint runs: park it as blocked — doctrine §3 — and keep going).

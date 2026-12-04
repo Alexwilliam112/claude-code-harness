@@ -3,7 +3,7 @@
  * Readers for the repo-specific harness config trio:
  *   .claude/ARCHITECTURE.md    what the project IS (type, stack, rigor tier)
  *   .claude/agents-config.json per-agent model & effort tuning
- *   .claude/runner.json        unattended runner settings
+ *   .claude/runner.json        sprint runner settings
  *
  * All readers fail-open and return sensible defaults so the harness works
  * (at "standard" rigor) even before /init-harness has been run.
@@ -76,11 +76,12 @@ const RUNNER_DEFAULTS = {
   per_item_timeout_minutes: 30,
   per_item_max_turns: 100,
   max_attempts: 2,
-  // Token discipline: unattended work runs on a fixed, deliberate tier —
+  // Token discipline: sprint sessions run on a fixed, deliberate tier —
   // never silently on the user's (possibly most-expensive) session default.
   // Per-item override via spec frontmatter `model_tier` (e.g. "opus high").
-  model: 'sonnet',
-  effort: 'high',
+  // Model policy: never haiku; implementation work is substantive -> opus.
+  model: 'claude-opus-5-5',
+  effort: 'medium',
   run_budget_usd: null,               // hard ceiling per run; null = no cap
   // Resilience:
   rate_limit_sleep_minutes: 60,       // backoff on provider rate limit (attempt not consumed)
@@ -88,18 +89,25 @@ const RUNNER_DEFAULTS = {
   circuit_breaker_sleep_minutes: 15,
   watchdog_grace_seconds: 90,         // result-file written -> grace before terminating lingering session
   narrate: true,                      // live one-line-per-tool-call narration
-  base_branch: 'auto',
+  // The integration branch every item is built on, merged into and pushed.
+  // Never the default branch; 'auto' = 'dev' (created from the default branch).
+  base_branch: 'dev',
   worktree_root: 'auto',
   claude_bin: 'claude',
-  create_pr: true,
+  create_pr: false,                   // items are merged into base_branch by the runner, not via PR
+  sprint_budget_usd: null,            // hard ceiling for a whole sprint (builder + decide/repair sessions)
+  decision_model: null,               // decide/conflict/repair sessions; null = model
+  decision_effort: 'high',
   allowed_tools: [
-    'Read', 'Glob', 'Grep', 'Edit', 'Write', 'MultiEdit', 'TodoWrite', 'Task',
+    'Read', 'Glob', 'Grep', 'Edit', 'Write', 'MultiEdit', 'TodoWrite', 'Task', 'Agent',
+    'WebSearch', 'WebFetch',
     'Bash(git *)', 'Bash(gh pr *)', 'Bash(node *)', 'Bash(npm *)', 'Bash(npx *)',
     'Bash(pnpm *)', 'Bash(yarn *)', 'Bash(bun *)', 'Bash(bunx *)',
     'Bash(python *)', 'Bash(pytest*)', 'Bash(uv *)', 'Bash(poetry *)',
     'Bash(go *)', 'Bash(gofmt *)', 'Bash(cargo *)', 'Bash(rustfmt *)',
     'Bash(make *)', 'Bash(just *)', 'Bash(composer *)', 'Bash(bundle *)',
     'Bash(ls*)', 'Bash(cat *)', 'Bash(mkdir *)', 'Bash(cp *)', 'Bash(mv *)',
+    'Bash(graphify query *)', 'Bash(graphify path *)', 'Bash(graphify explain *)',
   ],
 };
 
@@ -108,9 +116,15 @@ function loadRunnerConfig(dir) {
   return { ...RUNNER_DEFAULTS, ...(cfg || {}) };
 }
 
+/** The integration branch: runner.json base_branch, with 'auto'/unset meaning 'dev'. */
+function resolveBaseBranch(dir, cfg = loadRunnerConfig(dir)) {
+  const b = cfg && cfg.base_branch;
+  return !b || b === 'auto' ? 'dev' : b;
+}
+
 module.exports = {
   RIGOR_TIERS,
   loadManifest, rigor, manifestSummary,
   loadAgentsConfig, agentSettings,
-  loadRunnerConfig, RUNNER_DEFAULTS,
+  loadRunnerConfig, resolveBaseBranch, RUNNER_DEFAULTS,
 };

@@ -1,0 +1,19 @@
+{
+  "fingerprint": "",
+  "profile": {
+    "schema_version": 1,
+    "detected_at": "2026-12-04T12:34:12.740Z",
+    "root": "/Users/mekari/Desktop/lab/claude-code-harness",
+    "languages": [],
+    "packageManagers": {},
+    "frameworks": [],
+    "monorepo": false,
+    "docker": {
+      "dockerfile": false
+    },
+    "migrations": null,
+    "commands": {},
+    "notes": [],
+    "primary": "unknown"
+  }
+}

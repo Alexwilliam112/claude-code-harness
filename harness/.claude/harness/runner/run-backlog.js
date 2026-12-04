@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 /**
- * Unattended backlog runner — executes ready backlog items in isolated git
- * worktrees via headless Claude Code sessions. One PR per completed item.
+ * The BUILDER — executes ready backlog items in isolated git worktrees via
+ * headless Claude Code sessions, K at a time. It is the build stage of the
+ * sprint runner (supervise.js), which spawns it, integrates what it finishes,
+ * decides what it blocks, and respawns it while work remains. Run it directly
+ * only for --dry-run inspection; /sprint is the entry point.
  *
  * Hard rules: never touches the default branch, never lowers a gate, never
  * waits on a human — blockers go to runs/<date>-DECISIONS.md and the run
@@ -10,6 +13,7 @@
  *
  * Resilience (ported from a battle-tested production queue runner):
  *   boot reconciliation of crash residue - deterministic resume branches -
+ *   dependency branches merged into a dependent item before it starts -
  *   real retries (max_attempts) - rate-limit backoff that doesn't consume
  *   attempts - circuit breaker on consecutive hard failures - completion
  *   validation + leftover auto-commit - completion watchdog - SIGINT/SIGTERM
@@ -19,11 +23,8 @@
  *   checks, no gold-plating).
  *
  * Usage:
- *   node run-backlog.js [--max-items N] [--concurrency K] [--dry-run]
- *                       [--clean-orphans] [--quiet]
- *
- * First runs MUST be supervised: --dry-run, then a single-item watched run,
- * before any scheduled overnight execution.
+ *   node run-backlog.js [--max-items N] [--concurrency K] [--only IDS]
+ *                       [--budget USD] [--dry-run] [--clean-orphans] [--quiet]
  */
 'use strict';
 
@@ -31,16 +32,49 @@ const path = require('path');
 const fs = require('fs');
 const u = require('../lib/utils');
 const { loadProfile, summarize } = require('../lib/detect');
-const { loadManifest, rigor, loadRunnerConfig } = require('../lib/manifest');
+const { loadManifest, rigor, loadRunnerConfig, resolveBaseBranch } = require('../lib/manifest');
 const backlog = require('./lib/backlog');
 const worktree = require('./lib/worktree');
 const headless = require('./lib/headless');
+const graph = require('../lib/graph');
 const { pool } = require('./lib/pool');
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(name);
   return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
 }
+const FLAGS = ['--max-items', '--concurrency', '--only', '--budget', '--dry-run', '--clean-orphans', '--quiet'];
+const VALUE_FLAGS = ['--max-items', '--concurrency', '--only', '--budget'];
+
+const USAGE = `Usage: node run-backlog.js [--max-items N] [--concurrency K] [--only IDS] [--budget USD] [--dry-run] [--clean-orphans] [--quiet]
+
+  --max-items N      how many ready items this run may take (default: runner.json)
+  --concurrency K    how many run at once (default: runner.json)
+  --only IDS         restrict the run to these comma-separated item ids (their
+                     dependencies must already be done/needs-review or listed too)
+  --budget USD       spend ceiling for this batch (the sprint runner passes what is left)
+  --dry-run          print the selection and the first item's prompt, run nothing
+  --clean-orphans    remove leftover worktrees before starting (branches survive)
+  --quiet            suppress live session narration
+
+This command SPENDS MONEY and writes commits. There is no confirmation prompt —
+use --dry-run first, and normally launch through /sprint. Never pipe it through head/grep: killing it on
+SIGPIPE orphans its sessions with no timeout and no result reconciliation.`;
+
+// An unrecognized flag must never fall through to a live run: `--help` once
+// launched a real 15-item run because unknown args were silently ignored.
+if (process.argv.includes('--help') || process.argv.includes('-h')) {
+  console.log(USAGE);
+  process.exit(0);
+}
+const unknown = process.argv.slice(2).filter((a, i, args) =>
+  a.startsWith('-') ? !FLAGS.includes(a) : !VALUE_FLAGS.includes(args[i - 1]));
+if (unknown.length) {
+  console.error(`Unknown argument(s): ${unknown.join(', ')}\n\n${USAGE}`);
+  process.exit(2);
+}
+
+const ONLY_IDS = (arg('--only', '') || '').split(',').map((s) => s.trim()).filter(Boolean);
 const DRY_RUN = process.argv.includes('--dry-run');
 const CLEAN_ORPHANS = process.argv.includes('--clean-orphans');
 const QUIET = process.argv.includes('--quiet');
@@ -49,17 +83,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- model tier ----------
 
-/** Resolve a spec's model_tier ("opus high", "haiku low", "sonnet max"…) to CLI flags. */
+/** Resolve a spec's model_tier ("opus high", "sonnet low", "opus max"…) to CLI flags. */
 function resolveModelTier(tier, cfg) {
   const fallback = { model: cfg.model, effort: cfg.effort };
   if (!tier || typeof tier !== 'string') return fallback;
   const lower = tier.toLowerCase().trim();
   if (!lower || lower.startsWith('n/a')) return fallback;
   let model = fallback.model;
-  if (/\bfable\b/.test(lower)) model = 'fable';
-  else if (/\bopus\b/.test(lower)) model = 'opus';
-  else if (/\bsonnet\b/.test(lower)) model = 'sonnet';
-  else if (/\bhaiku\b/.test(lower)) model = 'haiku';
+  // Exact model IDs (bump deliberately when new versions ship). Model policy:
+  // never haiku — a 'haiku' tier is promoted to sonnet rather than honoured.
+  if (/\bfable\b/.test(lower)) model = 'claude-fable-5-2';
+  else if (/\bopus\b/.test(lower)) model = 'claude-opus-5-5';
+  else if (/\b(sonnet|haiku)\b/.test(lower)) model = 'claude-sonnet-5-5';
   let effort = fallback.effort;
   if (/\bxhigh\b/.test(lower)) effort = 'xhigh';
   else if (/\bmax\b/.test(lower)) effort = 'max';
@@ -71,7 +106,7 @@ function resolveModelTier(tier, cfg) {
 
 // ---------- prompt ----------
 
-function buildPrompt({ spec, profile, manifest, tier, cfg, branch, resumed }) {
+function buildPrompt({ spec, profile, manifest, tier, cfg, branch, resumed, integrated = [], graphBlock = '' }) {
   const gates = [];
   const c = profile.commands || {};
   if (c.typecheck) gates.push(`typecheck: ${c.typecheck}`);
@@ -85,8 +120,13 @@ ${resumed ? `
 ## RESUMED ATTEMPT
 A previous session's work on this item is already on this branch (possibly as a "wip(...)" commit). Do NOT start from scratch and do NOT discard it. First assess what exists (git log, git diff against the base, run the scoped checks), then fix/complete/land it. Only rebuild a piece if it is genuinely unsalvageable — and say so in a commit message.
 ` : ''}
+${integrated.length ? `
+## Your dependencies are already integrated
+The runner merged these completed dependency branches into ${branch} before starting you: ${integrated.join(', ')}. Their code IS present in this worktree — read it, build on it, and treat its APIs as fixed. Do NOT re-implement it, and do NOT conclude the item is blocked on missing prerequisites without first looking for them on disk.
+If what you find genuinely contradicts your spec (a dependency shipped a different contract than your acceptance criteria assume), that is a real blocker — report it as one with the specific contradiction, rather than papering over it.
+` : ''}
 ## Working rules (non-negotiable)
-- You are in an isolated git worktree on branch ${branch}. Work ONLY here. Never checkout, merge, or push any other branch. Never push to the default branch.
+- You are in an isolated git worktree on branch ${branch}. Work ONLY here. Never checkout, merge, or push any other branch — your dependencies are integrated for you before you start, so if something you depend on seems missing, report it blocked instead of merging a sibling branch yourself. Never push to the default branch.
 - No deploys, no destructive operations, no dependency major-version upgrades unless the spec explicitly says so. Never touch secrets or production config.
 - If you hit a decision you are not authorized to make, or a gate you cannot pass after honest attempts: STOP working the item and report it as blocked (see Completion). Do NOT lower or skip gates to force a pass.
 
@@ -103,7 +143,9 @@ ${manifest.exists ? `Architecture manifest (.claude/ARCHITECTURE.md):\n${manifes
 Rigor tier: ${tier}
 Detected profile:
 ${summarize(profile)}
-
+${graphBlock ? `
+${graphBlock}
+` : ''}
 ## The backlog item
 ${spec.body}
 
@@ -199,12 +241,20 @@ function reconcileCrashResidue(repoDir, cfg) {
 // ---------- per-item execution ----------
 
 async function executeItem(spec, ctx) {
-  const { repoDir, cfg, profile, manifest, baseBranch, journal } = ctx;
+  const { repoDir, cfg, profile, manifest, baseBranch } = ctx;
   const tier = spec.rigor_override || ctx.tier;
   const sessionCfg = resolveModelTier(spec.model_tier, cfg);
   const startedAt = Date.now();
   let itemCost = 0;
-  journal.push(`\n### ${spec.id} — ${spec.title}\n- started: ${u.dateTimeString()} | model: ${sessionCfg.model}/${sessionCfg.effort}${spec.model_tier ? ` (tier: ${spec.model_tier})` : ''}`);
+  // Items run concurrently and yield at every session `await`. Buffer this
+  // item's journal lines in a private array and splice the whole contiguous
+  // block into ctx.journal atomically at the end — pushing line-by-line into
+  // the shared array interleaves items (each summary landed under the NEXT
+  // item's heading). Registered in ctx.openEntries so a signal-interrupt can
+  // still flush the trail of items in flight.
+  const entry = [];
+  ctx.openEntries.set(spec.id, entry);
+  entry.push(`\n### ${spec.id} — ${spec.title}\n- started: ${u.dateTimeString()} | model: ${sessionCfg.model}/${sessionCfg.effort}${spec.model_tier ? ` (tier: ${spec.model_tier})` : ''}`);
 
   let attempts = spec.attempts;
   let outcome = null;
@@ -214,7 +264,7 @@ async function executeItem(spec, ctx) {
     // problem (provider outage, broken base) — cool down instead of burning
     // the rest of the queue.
     if (ctx.consecutiveFailures >= cfg.circuit_breaker_threshold) {
-      journal.push(`- circuit breaker open (${ctx.consecutiveFailures} consecutive failures) — cooling down ${cfg.circuit_breaker_sleep_minutes} min`);
+      entry.push(`- circuit breaker open (${ctx.consecutiveFailures} consecutive failures) — cooling down ${cfg.circuit_breaker_sleep_minutes} min`);
       console.log(`[breaker] ${cfg.circuit_breaker_threshold} consecutive hard failures — sleeping ${cfg.circuit_breaker_sleep_minutes} min before continuing.`);
       await sleep(cfg.circuit_breaker_sleep_minutes * 60000);
       ctx.consecutiveFailures = 0;
@@ -223,7 +273,7 @@ async function executeItem(spec, ctx) {
     // Run budget: don't START another attempt past the ceiling.
     if (cfg.run_budget_usd && ctx.spentUsd >= cfg.run_budget_usd) {
       backlog.updateSpec(spec.file, { status: 'ready' });
-      journal.push(`- deferred: run budget ($${cfg.run_budget_usd}) exhausted before this attempt — item stays ready for the next run`);
+      entry.push(`- deferred: run budget ($${cfg.run_budget_usd}) exhausted before this attempt — item stays ready for the next run`);
       outcome = { id: spec.id, status: 'deferred', reason: 'run budget exhausted' };
       break;
     }
@@ -234,18 +284,53 @@ async function executeItem(spec, ctx) {
     const wt = worktree.create(repoDir, spec.id, baseBranch, cfg.worktree_root);
     if (!wt.ok) {
       backlog.updateSpec(spec.file, { status: 'blocked' });
-      journal.push(`- FAILED to create worktree: ${wt.error}`);
+      entry.push(`- FAILED to create worktree: ${wt.error}`);
       outcome = { id: spec.id, status: 'blocked', blocker: { decision_needed: `Worktree creation failed: ${wt.error}`, options: [], recommendation: null } };
       break;
     }
     ctx.activeWork.set(spec.id, { wtPath: wt.path, specFile: spec.file });
-    if (wt.resumed) journal.push(`- attempt ${attempts}: resuming from branch ${wt.branch} (prior work preserved)`);
+    if (wt.resumed) entry.push(`- attempt ${attempts}: resuming from branch ${wt.branch} (prior work preserved)`);
+
+    // The pool gates an item until its dependencies reach needs-review, but
+    // that work sits on sibling harness/<id> branches — base never receives
+    // it. Integrate those branches here so the item actually has the code its
+    // spec builds on, instead of each session discovering the gap and either
+    // blocking or hand-merging siblings under its own item's name.
+    const depBranches = spec.depends_on
+      .map((d) => worktree.branchFor(d))
+      .filter((b) => worktree.branchExists(repoDir, b) && worktree.commitsAhead(repoDir, b, baseBranch) > 0);
+    const merge = depBranches.length
+      ? worktree.mergeDependencies(wt.path, depBranches)
+      : { merged: [], conflicted: [] };
+    if (merge.merged.length) entry.push(`- integrated dependency branches: ${merge.merged.join(', ')}`);
+    if (merge.conflicted.length) {
+      // Resolving a cross-item conflict is a human call, not an unattended one.
+      worktree.remove(repoDir, wt.path);
+      ctx.activeWork.delete(spec.id);
+      backlog.updateSpec(spec.file, { status: 'blocked' });
+      const question = `Dependency branch(es) ${merge.conflicted.join(', ')} conflict with ${wt.branch} and cannot be merged automatically, so this item cannot start against its own foundation.`;
+      entry.push(`- outcome: BLOCKED — ${question}`);
+      outcome = {
+        id: spec.id,
+        status: 'blocked',
+        blocker: {
+          decision_needed: question,
+          options: [
+            'Review and merge the dependency branches into the base branch by hand, resolving the conflict once, then re-queue this item.',
+            `Resolve the conflict directly on ${wt.branch} and re-run the item, accepting that its diff then carries the resolution.`,
+          ],
+          recommendation: 'Resolve it once on the base branch — a conflict between two completed items is an integration decision that every later dependent will otherwise hit again.',
+        },
+        costUsd: itemCost,
+      };
+      break;
+    }
 
     // A resumed branch may carry a stale result file from a preserved attempt —
     // scrub it, or the watchdog would treat the new session as instantly done.
     try { fs.unlinkSync(path.join(wt.path, headless.RESULT_FILE)); } catch { /* none */ }
 
-    const prompt = buildPrompt({ spec, profile, manifest, tier, cfg, branch: wt.branch, resumed: wt.resumed });
+    const prompt = buildPrompt({ spec, profile, manifest, tier, cfg, branch: wt.branch, resumed: wt.resumed, integrated: merge.merged, graphBlock: ctx.graphBlock });
     const session = await headless.runSession({
       claudeBin: cfg.claude_bin,
       prompt,
@@ -268,7 +353,7 @@ async function executeItem(spec, ctx) {
     // "leftover" (that fakes commits-ahead) or ride along on a resume branch.
     try { fs.unlinkSync(path.join(wt.path, headless.RESULT_FILE)); } catch { /* none */ }
     const minutes = ((Date.now() - startedAt) / 60000).toFixed(1);
-    journal.push(`- attempt ${attempts}: ${session.timedOut ? 'TIMED OUT' : session.finishedByWatchdog ? 'finished (watchdog-terminated)' : `exit ${session.exitCode}`}, ${session.numTurns} turns, $${session.costUsd.toFixed(2)}, ${minutes}min total`);
+    entry.push(`- attempt ${attempts}: ${session.timedOut ? 'TIMED OUT' : session.finishedByWatchdog ? 'finished (watchdog-terminated)' : `exit ${session.exitCode}`}, ${session.numTurns} turns, $${session.costUsd.toFixed(2)}, ${minutes}min total`);
 
     if (result && result.status === 'completed') {
       // Completion validation: a "completed" with an empty branch is hollow.
@@ -278,14 +363,14 @@ async function executeItem(spec, ctx) {
         ctx.activeWork.delete(spec.id);
         worktree.remove(repoDir, wt.path);
         backlog.updateSpec(spec.file, { status: 'needs-review', pr_url: result.pr_url || undefined });
-        journal.push(`- outcome: needs-review (${ahead} commits)${result.pr_url ? ` — ${result.pr_url}` : ''}`);
-        journal.push(`- summary: ${String(result.summary || '').slice(0, 500)}`);
+        entry.push(`- outcome: needs-review (${ahead} commits)${result.pr_url ? ` — ${result.pr_url}` : ''}`);
+        entry.push(`- summary: ${String(result.summary || '').slice(0, 500)}`);
         ctx.consecutiveFailures = 0;
         ctx.succeeded.add(spec.id);
         outcome = { id: spec.id, status: 'needs-review', pr_url: result.pr_url, costUsd: itemCost };
         break;
       }
-      journal.push(`- hollow completion: result says completed but branch has no commits — treating as a stall`);
+      entry.push(`- hollow completion: result says completed but branch has no commits — treating as a stall`);
       // fall through to the shared hard-failure handling below
     } else if (result && result.status === 'blocked') {
       // A deliberate agent decision — retrying without new information is
@@ -294,7 +379,7 @@ async function executeItem(spec, ctx) {
       ctx.activeWork.delete(spec.id);
       worktree.remove(repoDir, wt.path);
       backlog.updateSpec(spec.file, { status: 'blocked' });
-      journal.push(`- outcome: BLOCKED (agent decision) — ${String(result.blocker && result.blocker.decision_needed || '').slice(0, 200)}`);
+      entry.push(`- outcome: BLOCKED (agent decision) — ${String(result.blocker && result.blocker.decision_needed || '').slice(0, 200)}`);
       ctx.consecutiveFailures = 0;
       outcome = { id: spec.id, status: 'blocked', blocker: result.blocker, summary: result.summary, costUsd: itemCost };
       break;
@@ -307,7 +392,7 @@ async function executeItem(spec, ctx) {
       worktree.remove(repoDir, wt.path);
       attempts -= 1;
       backlog.updateSpec(spec.file, { attempts });
-      journal.push(`- rate limit hit — sleeping ${cfg.rate_limit_sleep_minutes} min, attempt not consumed`);
+      entry.push(`- rate limit hit — sleeping ${cfg.rate_limit_sleep_minutes} min, attempt not consumed`);
       console.log(`[rate-limit] ${spec.id}: sleeping ${cfg.rate_limit_sleep_minutes} min before retry.`);
       await sleep(cfg.rate_limit_sleep_minutes * 60000);
       continue;
@@ -320,17 +405,21 @@ async function executeItem(spec, ctx) {
     ctx.consecutiveFailures += 1;
 
     if (attempts < cfg.max_attempts) {
-      journal.push(`- hard failure ${attempts}/${cfg.max_attempts} — retrying (resume from branch)`);
+      entry.push(`- hard failure ${attempts}/${cfg.max_attempts} — retrying (resume from branch)`);
       continue;
     }
     const diagnosis = session.timedOut
       ? `Timed out ${attempts}x at ${cfg.per_item_timeout_minutes} min. Split the item, raise the budget, or investigate branch ${worktree.branchFor(spec.id)} (WIP preserved).`
       : `Session ended without a valid result file ${attempts}x (last exit ${session.exitCode}). WIP preserved on branch ${worktree.branchFor(spec.id)}. Last output: ${String(session.resultText).slice(0, 300)}`;
     backlog.updateSpec(spec.file, { status: 'blocked' });
-    journal.push(`- outcome: BLOCKED after ${attempts} attempts — ${diagnosis.slice(0, 200)}`);
+    entry.push(`- outcome: BLOCKED after ${attempts} attempts — ${diagnosis.slice(0, 200)}`);
     outcome = { id: spec.id, status: 'blocked', blocker: { decision_needed: diagnosis, options: [], recommendation: null }, costUsd: itemCost };
   }
 
+  // Atomic flush: one synchronous splice, no await in between, so no other
+  // item can interleave. Ownership moves from openEntries to the journal.
+  ctx.openEntries.delete(spec.id);
+  ctx.journal.push(...entry);
   return outcome;
 }
 
@@ -343,7 +432,29 @@ async function main() {
   const cfg = loadRunnerConfig(repoDir);
   cfg.max_items = parseInt(arg('--max-items', cfg.max_items), 10);
   cfg.concurrency = parseInt(arg('--concurrency', cfg.concurrency), 10);
-  const baseBranch = cfg.base_branch === 'auto' ? u.defaultBranch(repoDir) : cfg.base_branch;
+  if (arg('--budget', null) != null) cfg.run_budget_usd = Number(arg('--budget', null));
+  const baseBranch = resolveBaseBranch(repoDir, cfg);
+  if (baseBranch === u.defaultBranch(repoDir)) {
+    console.error(`base_branch resolves to the default branch (${baseBranch}) — the runner builds on an integration branch only. Set runner.json base_branch (default "dev").`);
+    process.exit(2);
+  }
+  if (!DRY_RUN && !u.run(`git rev-parse --verify --quiet refs/heads/${baseBranch}`, { cwd: repoDir }).ok) {
+    console.error(`integration branch ${baseBranch} does not exist — launch through /sprint (the sprint runner creates it).`);
+    process.exit(2);
+  }
+
+  // Pid + spend files: the sprint runner tracks THIS process by pid (never by
+  // process name, which would see other repos' runners) and folds the batch's
+  // spend into the sprint budget when it exits.
+  const pidFile = path.join(u.runsDir(repoDir), '.builder.pid');
+  const resultFile = path.join(u.runsDir(repoDir), '.builder-result.json');
+  const writeBuilderResult = (spentUsd) => { try { u.writeJson(resultFile, { spentUsd, endedAt: u.dateTimeString() }); } catch { /* best effort */ } };
+  if (!DRY_RUN) {
+    u.writeFile(pidFile, String(process.pid));
+    process.on('exit', () => {
+      try { if (u.readFile(pidFile) === String(process.pid)) fs.unlinkSync(pidFile); } catch { /* gone */ }
+    });
+  }
 
   if (CLEAN_ORPHANS) {
     for (const orphan of worktree.listOrphans(repoDir, cfg.worktree_root)) {
@@ -362,7 +473,14 @@ async function main() {
   }
 
   const all = backlog.loadAll(repoDir);
-  const eligible = backlog.selectForRun(all, cfg.max_items);
+  // `.length`, not truthiness: ONLY_IDS is [] when --only is absent, and an empty array is truthy,
+  // so an empty Set here would make every item fail `only.has(id)` and select nothing at all.
+  const only = ONLY_IDS.length ? new Set(ONLY_IDS.map(backlog.normId)) : null;
+  if (only) {
+    const unknownIds = [...only].filter((id) => !all.some((s) => s.id === id));
+    if (unknownIds.length) { console.error(`--only names unknown item(s): ${unknownIds.join(', ')}`); process.exit(2); }
+  }
+  const eligible = backlog.selectForRun(all, cfg.max_items, only);
   const stranded = backlog.diagnoseStranded(all, new Set(eligible.map((s) => s.id)));
 
   console.log(`backlog: ${all.length} items, ${eligible.length} selected (max ${cfg.max_items}, concurrency ${cfg.concurrency}, base ${baseBranch})`);
@@ -375,7 +493,7 @@ async function main() {
 
   if (!eligible.length) {
     console.log('Nothing runnable.');
-    backlog.regenIndex(repoDir);
+    if (!DRY_RUN) backlog.regenIndex(repoDir);
     return;
   }
 
@@ -386,7 +504,7 @@ async function main() {
     const first = eligible[0];
     const sessionCfg = resolveModelTier(first.model_tier, cfg);
     console.log(`\n--- DRY RUN: prompt for ${first.id} (model ${sessionCfg.model}/${sessionCfg.effort}) ---\n`);
-    console.log(buildPrompt({ spec: first, profile, manifest, tier, cfg, branch: worktree.branchFor(first.id), resumed: worktree.branchExists(repoDir, worktree.branchFor(first.id)) }));
+    console.log(buildPrompt({ spec: first, profile, manifest, tier, cfg, branch: worktree.branchFor(first.id), resumed: worktree.branchExists(repoDir, worktree.branchFor(first.id)), graphBlock: graph.promptBlock(repoDir) }));
     return;
   }
 
@@ -405,10 +523,12 @@ async function main() {
   const byId = Object.fromEntries(all.map((s) => [s.id, s]));
   const ctx = {
     repoDir, cfg, profile, manifest, tier, baseBranch, journal,
+    graphBlock: graph.promptBlock(repoDir),  // the main checkout's graph; worktrees have none (gitignored)
     spentUsd: 0,
     consecutiveFailures: 0,
     succeeded: new Set(),          // ids that reached needs-review THIS run
     activeWork: new Map(),         // id -> {wtPath, specFile} for signal cleanup
+    openEntries: new Map(),        // id -> per-item journal buffer, flushed atomically at item end
   };
 
   // ---- graceful shutdown: kill children, preserve WIP, release items ----
@@ -426,6 +546,13 @@ async function main() {
         console.error(`[runner] ${id}: WIP preserved, released to ready.`);
       } catch (e) { console.error(`[runner] ${id}: cleanup failed — ${e.message}`); }
     }
+    // Flush the buffers of items still in flight so their (partial) trail
+    // lands under its OWN heading, not lost or misattributed.
+    for (const [id, entry] of ctx.openEntries) {
+      journal.push(...entry, `- interrupted by ${sig} before completion — WIP preserved, released to ready`);
+      ctx.openEntries.delete(id);
+    }
+    writeBuilderResult(ctx.spentUsd);
     try {
       u.appendFile(path.join(u.runsDir(repoDir), `${u.dateString()}-run.md`),
         journal.join('\n') + `\n\n## Interrupted by ${sig} at ${u.dateTimeString()} — spent $${ctx.spentUsd.toFixed(2)}\n`);
@@ -462,6 +589,7 @@ async function main() {
   }
   journal.push(`\n## Summary\n- needs-review: ${done.length}\n- blocked: ${blocked.length}\n- deferred/not started: ${deferred.length + skipped.length}\n- spent: $${ctx.spentUsd.toFixed(2)}${cfg.run_budget_usd ? ` of $${cfg.run_budget_usd}` : ''}`);
   u.appendFile(path.join(u.runsDir(repoDir), `${stamp}-run.md`), journal.join('\n') + '\n');
+  writeBuilderResult(ctx.spentUsd);
 
   const decisionsFile = appendDecisions(repoDir, blocked.map((b) => ({ ...b, title: (byId[b.id] || {}).title })));
 
@@ -470,4 +598,8 @@ async function main() {
   console.log(`journal: .claude/backlog/runs/${stamp}-run.md${decisionsFile ? ` | decisions: ${path.relative(repoDir, decisionsFile)}` : ''}`);
 }
 
-main().catch((e) => { console.error('[runner] fatal: ' + (e && e.stack || e)); process.exit(1); });
+if (require.main === module) {
+  main().catch((e) => { console.error('[runner] fatal: ' + (e && e.stack || e)); process.exit(1); });
+}
+
+module.exports = { executeItem, resolveModelTier, buildPrompt, reconcileCrashResidue };

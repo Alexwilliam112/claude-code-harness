@@ -1,26 +1,52 @@
 ---
-description: Attended sprint — run multiple ready backlog items in parallel with agent workers in isolated worktrees, human as sprint lead. Blockers escalate to you live.
-argument-hint: "[n items | item ids | 'feature <id>' for single-feature team mode]"
+description: Launch the autonomous sprint runner — give it a scope and a parallelism; it ratifies, builds in isolated worktrees, decides blockers, merges to dev with gates green on the merged tree, pushes, and reports. Runs detached; never asks mid-sprint.
+argument-hint: "[item ids or range, e.g. 001-009 | all] [parallel N] [budget $X] | status | stop"
 ---
 
 # /sprint
 
-You are the sprint lead's assistant; the human is present. Same specs/gates/journal as the unattended runner — the difference is escalation: stuck agents ask the human NOW instead of parking items.
+One runner, fully automated and independent of this session: `.claude/harness/runner/sprint.sh`
+(keepalive) → `supervise.js` (the runner) → `run-backlog.js` (builder, K parallel headless sessions).
+The owner gives two things — the **scope** and the **parallelism**. Everything else is decided under
+`.claude/harness/decision-doctrine.md`; only its §3 hard limits are parked, and only reported at the end.
 
-## Setup
-1. Load ready items: pick top `$ARGUMENTS` (default 2, max 4 attended) DoR-valid items in dependency order — or the specific ids given.
-2. Per item: `git worktree add ../.harness-worktrees/<repo>/<id> -b harness/<id> <default-branch>`.
-3. Announce the board: item ↔ worktree ↔ branch.
+## Verbs
+- `/sprint status` → run `node .claude/harness/runner/supervise.js --status` and summarize. Stop.
+- `/sprint stop` → run `node .claude/harness/runner/supervise.js --stop` and report (WIP is committed
+  to `harness/<id>` branches, items released to `ready`). Stop.
 
-## Execution
-4. Spawn one worker agent per item IN PARALLEL (one message, multiple Task calls; model/effort per agents-config). Worker brief = spec body + manifest summary + profile commands + the unattended runner's working rules and definition-of-done (see `.claude/harness/runner/run-backlog.js` buildPrompt) with ONE change: on a decision you can't make, STOP and RETURN the question instead of writing a blocked result.
-5. As workers return:
-   - **Question returned** → put it to the user immediately (AskUserQuestion with options if fittable), append the answer to the spec's Notes, relaunch the worker with the answer.
-   - **Item done** → tell the user it's ready to review NOW (PR or branch diff); keep other workers running. Feedback → relaunch worker with it; approval → status `done`.
-6. User can steer anytime: cancel an item (remove worktree, status back to ready), hot-add another, reprioritize.
+## Launch
+1. **Parse `$ARGUMENTS`.** Scope: ids (`001,004`), ranges (`001-009` → expand against existing spec
+   ids), or `all`/empty (every ready item). Parallelism: `parallel N` (default: runner.json
+   `concurrency`). Budget: `budget $X` (default: runner.json `sprint_budget_usd`).
+2. **Preflight — no prompts, no confirmation.** Run, from the repo root:
+   `node .claude/harness/runner/supervise.js --dry-run --only <ids> --concurrency <N> [--budget X]`
+   It spends nothing. Fix what it reports that is yours to fix, without asking:
+   - a scoped `draft` that fails the Definition of Ready → amend the spec (it is yours under the
+     doctrine) so it passes; if it genuinely cannot, drop it from the scope and say why in the report;
+   - stranded items (missing dependency outside scope) → add the dependency to the scope if it is
+     ready/draft, otherwise drop the item and say why;
+   - dirty working tree → commit it on a feature branch first if it is your work; if it is not yours,
+     stop and tell the user (never stash or discard someone's changes);
+   - `claude` not on PATH → stop and tell the user.
+3. **Launch detached** (survives this session ending):
+   `nohup .claude/harness/runner/sprint.sh --only <ids> --concurrency <N> [--budget X] >> .claude/backlog/runs/$(date +%F)-sprint.log 2>&1 &`
+4. **Report once**: scope, parallelism, budget, base branch, log path, and how to check it
+   (`/sprint status`), stop it (`/sprint stop`), and that the close report lands in
+   `.claude/backlog/runs/<date>-sprint.md`. Do not poll it unless the user asks.
 
-## Single-feature team mode (`feature <id>`)
-Planner decomposes the item into parallelizable subtasks (each with its own mini acceptance criteria) → user confirms the split → parallel workers, one subtask each, same worktree-per-worker → integrator step: merge branches into `harness/<id>`, resolve conflicts, run the FULL completion contract on the combined result.
+## What the runner does (for answering questions about it)
+- **Ratify** scoped drafts that pass DoR → `ready` (actor-named commit).
+- **Build**: a worktree + `harness/<id>` branch per item cut from `dev`; dependency branches merged in
+  first; headless session on runner.json `model`/`effort` (per-spec `model_tier` overrides); retries
+  resume from WIP; rate limits back off; circuit breaker; sprint budget is a hard ceiling.
+- **Decide**: blocked items get a ruling under the doctrine, appended to the spec and journalled to
+  `runs/<date>-DECISIONS.md`, and go back to `ready`. Reserved categories, items decided twice that
+  still block, and repeated integration failures are **parked**, never retried forever.
+- **Integrate**: serially in dependency order — `merge --no-ff` into `dev`, sync dependencies, run the
+  profile's typecheck/lint/test on the **merged** tree, one bounded repair session if red, roll back
+  if still red. Green → spec `done` (merge commit recorded), `dev` pushed.
+- **Never**: touches the default branch, lowers a gate, force-pushes, deploys, or discards work.
+- **Close**: report of shipped / decided-on-your-behalf / parked / stranded, `dev` pushed, exit.
 
-## Close
-7. Update spec statuses + regenerate index; journal to `.claude/backlog/runs/<date>-attended.md` (same format as runner journals + a "Human decisions" section); remove worktrees (branches stay). Suggest /learn if patterns emerged.
+Releasing `dev` → default branch stays a human-merged PR.

@@ -72,6 +72,35 @@ function commitWip(wtPath, message) {
   return r.ok;
 }
 
+/**
+ * Merge completed dependency branches into a freshly-created item branch.
+ *
+ * Every worktree is cut from the base branch, but an item whose dependencies
+ * completed in the same run finds their work on sibling harness/<id> branches
+ * that were never merged to base. Without this the dependent item starts
+ * against code its spec is written against but that does not exist — the
+ * entire 050/052/053/057/058/059 block class in the 2026-08-15 run.
+ *
+ * Idempotent: a resumed branch already carrying the merge reports up-to-date.
+ * A conflict is left for a human — the merge is aborted and reported, never
+ * resolved by guesswork.
+ */
+function mergeDependencies(wtPath, depBranches) {
+  const merged = [], conflicted = [];
+  for (const branch of depBranches) {
+    const r = u.run(
+      `git -c user.email=harness@local -c user.name=harness merge --no-edit ${JSON.stringify(branch)}`,
+      { cwd: wtPath, timeout: 120000 }
+    );
+    if (r.ok) merged.push(branch);
+    else {
+      u.run('git merge --abort', { cwd: wtPath });
+      conflicted.push(branch);
+    }
+  }
+  return { merged, conflicted };
+}
+
 /** Remove a worktree (its branch — and any WIP commit on it — survives). */
 function remove(repoDir, wtPath) {
   const r = u.run(`git worktree remove --force ${JSON.stringify(wtPath)}`, { cwd: repoDir, timeout: 60000 });
@@ -88,4 +117,4 @@ function listOrphans(repoDir, configuredRoot) {
   } catch { return []; }
 }
 
-module.exports = { create, remove, listOrphans, worktreeRoot, branchFor, branchExists, commitsAhead, commitWip };
+module.exports = { create, remove, listOrphans, worktreeRoot, branchFor, branchExists, commitsAhead, commitWip, mergeDependencies };

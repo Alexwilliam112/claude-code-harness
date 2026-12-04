@@ -56,7 +56,13 @@ integrations: [<external services>]
 Frontmatter must use exactly this flat/one-level shape (the harness parses it). Body: write from what you actually found — no boilerplate.
 
 ## 4. Tune agents
-Set `.claude/agents-config.json` by tier: lean → all agents effort low-medium; standard → defaults; full → planner/architect/security-reviewer high. Ask if they want to pin cheaper models for mechanical agents. Then run `node .claude/harness/lib/apply-agents-config.js` and show the result.
+Set `.claude/agents-config.json` by tier. The shipped defaults encode the model policy (never haiku; low/easy mechanical agents on sonnet, everything substantive on opus at medium/high effort): lean → keep model pins, drop efforts one notch; standard → keep defaults; full → raise review agents' effort to high if criticality warrants the spend. Then run `node .claude/harness/lib/apply-agents-config.js` and show the result.
+
+## 4b. Codebase graph (optional)
+If `graphify` is on PATH: run `/graph build` (code-only, local) and propose a `.graphifyignore` for generated, vendored and fixture trees. If not: tell the user it is available (`uv tool install graphifyy`, Python ≥3.11.5, Apache-2.0) and what it buys — scoped structural queries instead of broad Grep sweeps — and install only on their go-ahead. Never configure a hosted backend.
+
+## 4c. Parallel fan-out — devswarm (optional)
+Mention `/swarm install` (devswarm MCP: parallel read-only audits/reviews; pinned, checksum-verified binary; registered per user with telemetry off; write tools denied; licence file AGPL-3.0 vs README MIT — flag it). Install only on the user's go-ahead.
 
 ## 5. Generate `dev.sh`
 One command to a running local dev environment, derived from profile + manifest. Structure (adapt to what exists — include only applicable blocks):

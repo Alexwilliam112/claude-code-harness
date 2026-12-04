@@ -1,15 +1,27 @@
 ---
-description: Morning review after a backlog run — shipped items with evidence, blocked items walked through decision-by-decision, answers written back into specs.
-argument-hint: "[run date YYYY-MM-DD, default latest]"
+description: Review a finished sprint — what shipped to dev, every decision the runner made on your behalf (audit or reverse), and the parked items only you can answer.
+argument-hint: "[sprint date YYYY-MM-DD, default latest]"
 ---
 
 # /sprint-review
 
-1. Load the run: `.claude/backlog/runs/<date>-run.md` (or `-attended.md`) — `$ARGUMENTS` date or latest. Plus `<date>-DECISIONS.md` if present, and current spec statuses.
-2. **Report first** (compact):
-   - Shipped → needs-review items: title, PR link, gate evidence, one-line summary each.
-   - Blocked: count and one-line reasons.
-   - Budget: turns/cost/time per item from the journal.
-3. **Review shipped**: offer to walk PRs one by one (diff summary + the spec's acceptance criteria as the review checklist). User approves → status `done`. User requests changes → append feedback to the spec's Notes, flip to `ready` (it re-runs next sprint).
-4. **Walk decisions** one at a time from DECISIONS.md: present the question, options, agent recommendation → capture the user's answer → append to the item spec's Notes & decisions → flip item to `ready` and reset `attempts: 0`. Mention that the item's branch (`harness/<id>`) holds the preserved WIP — the next run resumes from it. When all entries are resolved, note that in the DECISIONS file header.
-5. **Close**: regenerate the backlog index; ask whether to schedule/kick the next run (/run-backlog). If the journal shows recurring failure patterns (same gate failing across items, spec ambiguity), run /learn on it and suggest a spec-template tweak.
+The runner already merged and pushed everything that passed. This is the owner's audit, not an approval
+gate — nothing here blocks shipped work.
+
+1. **Load**: `.claude/backlog/runs/<date>-sprint.md` (`$ARGUMENTS` date or latest), the same date's
+   `-DECISIONS.md` and `-run.md`, and current spec statuses. If a sprint is still running
+   (`node .claude/harness/runner/supervise.js --status`), say so and review what has closed so far.
+2. **Report first** (compact): shipped (merged into `dev`, gates green) with one line each; autonomous
+   rulings (AUTO entries) with the decision in one line; parked items with the question; stranded
+   items; spend vs budget.
+3. **Audit rulings**: for each AUTO entry, show decision + rationale. If the user reverses one: append
+   the correction to the spec's Notes (mark the earlier "Decision" section superseded), flip the item to
+   `ready` with `attempts: 0` — if it already shipped, file a follow-up item instead of reopening.
+4. **Answer parked items** one at a time (ESCALATED entries): question, options, runner
+   recommendation → capture the answer → append it to the spec's Notes → flip to `ready`,
+   `attempts: 0`. Its `harness/<id>` branch keeps any preserved WIP; the next sprint resumes it. Mark
+   the DECISIONS entry `**RESOLVED <date>**` so the runner never re-reads it as open.
+5. **Close**: regenerate the backlog index, commit the bookkeeping on a feature branch and merge it to
+   `dev` (git rules), and offer the next `/sprint` over the re-queued items. Recurring failure patterns
+   (same gate failing across items, spec ambiguity) → run /learn and suggest a spec-template tweak.
+   Release (`dev` → default branch) stays a PR the owner merges.
