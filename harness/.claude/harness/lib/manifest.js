@@ -107,6 +107,7 @@ const RUNNER_DEFAULTS = {
     'Bash(go *)', 'Bash(gofmt *)', 'Bash(cargo *)', 'Bash(rustfmt *)',
     'Bash(make *)', 'Bash(just *)', 'Bash(composer *)', 'Bash(bundle *)',
     'Bash(ls*)', 'Bash(cat *)', 'Bash(mkdir *)', 'Bash(cp *)', 'Bash(mv *)',
+    'Bash(graphify query *)', 'Bash(graphify path *)', 'Bash(graphify explain *)',
   ],
 };
 

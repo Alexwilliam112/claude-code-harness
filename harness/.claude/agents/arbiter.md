@@ -39,6 +39,8 @@ restrictive option (doctrine rule 1), not to an escalation.
    ruling, and that is one of your most valuable outcomes. Delegate wide recon (how is X wired, where
    does Y live) to parallel `explorer` subagents returning conclusions + `file:line` only; keep your
    own context for the judgement. See `.claude/rules/orchestration.md`.
+   When `graphify-out/graph.json` exists, `graphify path`/`explain` show how the options touch the
+   rest of the system before you read — evidence for rule 2, still verified on disk.
 3. **Apply the doctrine in order.** Name the rule that decided it. If rule 1 (security) settles it,
    stop there and say so — do not keep weighing convenience against a question security already
    answered.

@@ -1,0 +1,16 @@
+{
+  "_readme": [
+    "Codebase knowledge graph via graphify (PyPI graphifyy, CLI graphify). Optional: absent CLI = no graph, nothing breaks.",
+    "enabled: 'auto' uses graphify when it is on PATH; false turns the graph off for this repo.",
+    "backend: 'none' keeps the graph code-only and fully local (nothing leaves the machine). 'ollama' adds a",
+    "  LOCAL semantic pass over docs. Any hosted provider sends file contents off-machine \u2014 do not set one",
+    "  without data-protection sign-off for this repo's content.",
+    "build_cmd: arguments to graphify for a build/refresh. refresh_after_merge: the sprint runner rebuilds",
+    "  after each integration (best effort, never a gate)."
+  ],
+  "enabled": "auto",
+  "backend": "none",
+  "build_cmd": "extract . --code-only",
+  "build_timeout_minutes": 15,
+  "refresh_after_merge": true
+}

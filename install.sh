@@ -30,7 +30,8 @@ is_repo_specific() {
   case "$1" in
     .claude/ARCHITECTURE.md|.claude/agents-config.json|.claude/runner.json|\
     .claude/profile-overrides.json|.claude/project-profile.json|\
-    .claude/backlog/*|.claude/sessions/*|.claude/skills/learned/*|.claude/evals/*) return 0 ;;
+    .claude/backlog/*|.claude/sessions/*|.claude/skills/learned/*|.claude/evals/*|\
+    .claude/graph.json) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -71,13 +72,19 @@ touch "$GITIGNORE"
 for entry in ".claude/sessions/" ".claude-harness-result.json" ".dev-logs/" \
              ".claude/backlog/runs/*.pid" ".claude/backlog/runs/.*.pid" \
              ".claude/backlog/runs/.builder-result.json" ".claude/backlog/runs/.supervisor-state.json" \
-             ".claude/backlog/runs/*.log"; do
+             ".claude/backlog/runs/*.log" "graphify-out/"; do
   grep -qxF "$entry" "$GITIGNORE" || echo "$entry" >> "$GITIGNORE"
 done
 
 echo ""
 echo "harness installed into $TARGET"
 echo "  files copied: $copied | skipped (existing): $skipped | repo-specific kept: $kept"
+echo ""
+if command -v graphify >/dev/null 2>&1; then
+  echo "codebase graph: graphify found — /init-harness will build it (code-only, local)"
+else
+  echo "codebase graph (optional): uv tool install graphifyy   # Python >=3.11.5; then /graph build"
+fi
 echo ""
 echo "next steps:"
 echo "  1. cd $TARGET && claude"

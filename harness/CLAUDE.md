@@ -23,6 +23,7 @@ This repo runs the universal Claude Code harness: stack-agnostic, enterprise-gra
 - Broken build: /build-fix · Coverage gaps: /test-coverage · Cleanup: /refactor-clean
 - Verification gate (before "done", before PR): /verify [quick|pre-commit|full|pre-pr]
 - Session state persists via hooks to .claude/sessions/; milestones: /checkpoint; extract patterns: /learn
+- Structure questions: /graph (graphify knowledge graph — code-only, local; skill: codebase-graph)
 - Harness code changes: `bash .claude/harness/test.sh`
 
 ## SDLC (backlog-driven delivery)

@@ -1,11 +1,19 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "env": {
+    "GRAPHIFY_BACKEND": "none",
+    "GRAPHIFY_QUERY_LOG_DISABLE": "1"
+  },
   "hooks": {
     "SessionStart": [
       {
         "matcher": "*",
         "hooks": [
-          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/harness/hooks/session-start.js\"", "timeout": 20 }
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/harness/hooks/session-start.js\"",
+            "timeout": 20
+          }
         ]
       }
     ],
@@ -13,13 +21,21 @@
       {
         "matcher": "Bash",
         "hooks": [
-          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/harness/hooks/pre-bash.js\"", "timeout": 10 }
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/harness/hooks/pre-bash.js\"",
+            "timeout": 10
+          }
         ]
       },
       {
         "matcher": "Write",
         "hooks": [
-          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/harness/hooks/pre-write.js\"", "timeout": 10 }
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/harness/hooks/pre-write.js\"",
+            "timeout": 10
+          }
         ]
       }
     ],
@@ -27,13 +43,21 @@
       {
         "matcher": "Edit|Write|MultiEdit",
         "hooks": [
-          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/harness/hooks/post-edit.js\"", "timeout": 120 }
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/harness/hooks/post-edit.js\"",
+            "timeout": 120
+          }
         ]
       },
       {
         "matcher": "Task|Agent",
         "hooks": [
-          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/harness/hooks/post-task.js\"", "timeout": 10 }
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/harness/hooks/post-task.js\"",
+            "timeout": 10
+          }
         ]
       }
     ],
@@ -41,7 +65,11 @@
       {
         "matcher": "*",
         "hooks": [
-          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/harness/hooks/stop-audit.js\"", "timeout": 30 }
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/harness/hooks/stop-audit.js\"",
+            "timeout": 30
+          }
         ]
       }
     ],
@@ -49,7 +77,11 @@
       {
         "matcher": "*",
         "hooks": [
-          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/harness/hooks/pre-compact.js\"", "timeout": 10 }
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/harness/hooks/pre-compact.js\"",
+            "timeout": 10
+          }
         ]
       }
     ],
@@ -57,7 +89,11 @@
       {
         "matcher": "*",
         "hooks": [
-          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/harness/hooks/session-end.js\"", "timeout": 20 }
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/harness/hooks/session-end.js\"",
+            "timeout": 20
+          }
         ]
       }
     ]
@@ -76,7 +112,11 @@
       "Bash(node .claude/harness/runner/supervise.js --status:*)",
       "Bash(node .claude/harness/runner/run-backlog.js --dry-run:*)",
       "WebSearch",
-      "WebFetch"
+      "WebFetch",
+      "Bash(graphify query:*)",
+      "Bash(graphify path:*)",
+      "Bash(graphify explain:*)",
+      "Bash(node .claude/harness/lib/graph.js:*)"
     ]
   }
 }

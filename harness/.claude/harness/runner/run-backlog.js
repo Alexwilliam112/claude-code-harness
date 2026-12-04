@@ -36,6 +36,7 @@ const { loadManifest, rigor, loadRunnerConfig, resolveBaseBranch } = require('..
 const backlog = require('./lib/backlog');
 const worktree = require('./lib/worktree');
 const headless = require('./lib/headless');
+const graph = require('../lib/graph');
 const { pool } = require('./lib/pool');
 
 function arg(name, fallback) {
@@ -105,7 +106,7 @@ function resolveModelTier(tier, cfg) {
 
 // ---------- prompt ----------
 
-function buildPrompt({ spec, profile, manifest, tier, cfg, branch, resumed, integrated = [] }) {
+function buildPrompt({ spec, profile, manifest, tier, cfg, branch, resumed, integrated = [], graphBlock = '' }) {
   const gates = [];
   const c = profile.commands || {};
   if (c.typecheck) gates.push(`typecheck: ${c.typecheck}`);
@@ -142,7 +143,9 @@ ${manifest.exists ? `Architecture manifest (.claude/ARCHITECTURE.md):\n${manifes
 Rigor tier: ${tier}
 Detected profile:
 ${summarize(profile)}
-
+${graphBlock ? `
+${graphBlock}
+` : ''}
 ## The backlog item
 ${spec.body}
 
@@ -327,7 +330,7 @@ async function executeItem(spec, ctx) {
     // scrub it, or the watchdog would treat the new session as instantly done.
     try { fs.unlinkSync(path.join(wt.path, headless.RESULT_FILE)); } catch { /* none */ }
 
-    const prompt = buildPrompt({ spec, profile, manifest, tier, cfg, branch: wt.branch, resumed: wt.resumed, integrated: merge.merged });
+    const prompt = buildPrompt({ spec, profile, manifest, tier, cfg, branch: wt.branch, resumed: wt.resumed, integrated: merge.merged, graphBlock: ctx.graphBlock });
     const session = await headless.runSession({
       claudeBin: cfg.claude_bin,
       prompt,
@@ -501,7 +504,7 @@ async function main() {
     const first = eligible[0];
     const sessionCfg = resolveModelTier(first.model_tier, cfg);
     console.log(`\n--- DRY RUN: prompt for ${first.id} (model ${sessionCfg.model}/${sessionCfg.effort}) ---\n`);
-    console.log(buildPrompt({ spec: first, profile, manifest, tier, cfg, branch: worktree.branchFor(first.id), resumed: worktree.branchExists(repoDir, worktree.branchFor(first.id)) }));
+    console.log(buildPrompt({ spec: first, profile, manifest, tier, cfg, branch: worktree.branchFor(first.id), resumed: worktree.branchExists(repoDir, worktree.branchFor(first.id)), graphBlock: graph.promptBlock(repoDir) }));
     return;
   }
 
@@ -520,6 +523,7 @@ async function main() {
   const byId = Object.fromEntries(all.map((s) => [s.id, s]));
   const ctx = {
     repoDir, cfg, profile, manifest, tier, baseBranch, journal,
+    graphBlock: graph.promptBlock(repoDir),  // the main checkout's graph; worktrees have none (gitignored)
     spentUsd: 0,
     consecutiveFailures: 0,
     succeeded: new Set(),          // ids that reached needs-review THIS run
