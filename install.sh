@@ -60,6 +60,16 @@ chmod +x "$TARGET/.claude/harness/hooks/"*.js "$TARGET/.claude/harness/lib/"*.js
          "$TARGET/.claude/harness/runner/"*.js "$TARGET/.claude/harness/runner/"*.sh \
          "$TARGET/.claude/harness/test.sh" 2>/dev/null || true
 
+# devswarm integration removed in v0.6.0 — drop the harness's own copies (never user files).
+for f in .claude/commands/swarm.md .claude/skills/devswarm/SKILL.md \
+         .claude/harness/lib/devswarm.js .claude/harness/lib/mcp-json-repair.js \
+         .claude/harness/runner/lib/devswarm.test.js; do
+  if [[ -f "$TARGET/$f" ]] && grep -q "devswarm" "$TARGET/$f"; then
+    rm "$TARGET/$f" && echo "  removed superseded file: $f"
+  fi
+done
+rmdir "$TARGET/.claude/skills/devswarm" 2>/dev/null || true
+
 # Superseded by /sprint (single autonomous runner) in v0.3.0.
 if [[ -f "$TARGET/.claude/commands/run-backlog.md" ]] && grep -q "unattended backlog runner" "$TARGET/.claude/commands/run-backlog.md"; then
   rm "$TARGET/.claude/commands/run-backlog.md" && echo "  removed superseded command: .claude/commands/run-backlog.md (use /sprint)"
@@ -72,7 +82,7 @@ touch "$GITIGNORE"
 for entry in ".claude/sessions/" ".claude-harness-result.json" ".dev-logs/" \
              ".claude/backlog/runs/*.pid" ".claude/backlog/runs/.*.pid" \
              ".claude/backlog/runs/.builder-result.json" ".claude/backlog/runs/.supervisor-state.json" \
-             ".claude/backlog/runs/*.log" "graphify-out/" ".devswarm/"; do
+             ".claude/backlog/runs/*.log" "graphify-out/"; do
   grep -qxF "$entry" "$GITIGNORE" || echo "$entry" >> "$GITIGNORE"
 done
 
@@ -85,7 +95,6 @@ if command -v graphify >/dev/null 2>&1; then
 else
   echo "codebase graph (optional): uv tool install graphifyy   # Python >=3.11.5; then /graph build"
 fi
-echo "parallel fan-out (optional): /swarm install   # devswarm MCP, pinned + checksum-verified, telemetry off"
 echo ""
 echo "next steps:"
 echo "  1. cd $TARGET && claude"
