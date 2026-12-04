@@ -23,7 +23,7 @@ This repo runs the universal Claude Code harness: stack-agnostic, enterprise-gra
 - Broken build: /build-fix · Coverage gaps: /test-coverage · Cleanup: /refactor-clean
 - Verification gate (before "done", before PR): /verify [quick|pre-commit|full|pre-pr]
 - Session state persists via hooks to .claude/sessions/; milestones: /checkpoint; extract patterns: /learn
-- Structure questions: /graph (graphify knowledge graph — code-only, local; skill: codebase-graph)
+- Structure questions: the graphify plugin (declared in `.claude/settings.json`; needs `uv`) — `/graphify .` builds the graph, then its MCP tools and hooks steer searches to it. Never set a hosted backend key (e.g. `GEMINI_API_KEY`) for this repo without data-protection sign-off.
 - Harness code changes: `bash .claude/harness/test.sh`
 
 ## SDLC (backlog-driven delivery)

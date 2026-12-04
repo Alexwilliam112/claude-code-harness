@@ -42,7 +42,6 @@
     "Bash(python *)", "Bash(pytest*)", "Bash(uv *)", "Bash(poetry *)",
     "Bash(go *)", "Bash(gofmt *)", "Bash(cargo *)", "Bash(rustfmt *)",
     "Bash(make *)", "Bash(just *)", "Bash(composer *)", "Bash(bundle *)",
-    "Bash(ls*)", "Bash(cat *)", "Bash(mkdir *)", "Bash(cp *)", "Bash(mv *)",
-    "Bash(graphify query *)", "Bash(graphify path *)", "Bash(graphify explain *)"
+    "Bash(ls*)", "Bash(cat *)", "Bash(mkdir *)", "Bash(cp *)", "Bash(mv *)"
   ]
 }

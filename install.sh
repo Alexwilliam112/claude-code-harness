@@ -31,7 +31,7 @@ is_repo_specific() {
     .claude/ARCHITECTURE.md|.claude/agents-config.json|.claude/runner.json|\
     .claude/profile-overrides.json|.claude/project-profile.json|\
     .claude/backlog/*|.claude/sessions/*|.claude/skills/learned/*|.claude/evals/*|\
-    .claude/graph.json|.graphifyignore) return 0 ;;
+    .graphifyignore) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -59,6 +59,22 @@ done < <(find "$SRC" -type f -print0)
 chmod +x "$TARGET/.claude/harness/hooks/"*.js "$TARGET/.claude/harness/lib/"*.js \
          "$TARGET/.claude/harness/runner/"*.js "$TARGET/.claude/harness/runner/"*.sh \
          "$TARGET/.claude/harness/test.sh" 2>/dev/null || true
+
+# Harness-side graphify integration replaced by the official graphify plugin in v0.7.0.
+for f in .claude/commands/graph.md .claude/skills/codebase-graph/SKILL.md \
+         .claude/harness/lib/graph.js .claude/harness/runner/lib/graph.test.js .claude/graph.json; do
+  if [[ -f "$TARGET/$f" ]] && grep -q "graphify" "$TARGET/$f"; then
+    rm "$TARGET/$f" && echo "  removed superseded file: $f"
+  fi
+done
+rmdir "$TARGET/.claude/skills/codebase-graph" 2>/dev/null || true
+
+# The graphify plugin indexes the repo; keep the harness's own code and the graph output out of it.
+GI="$TARGET/.graphifyignore"
+touch "$GI"
+for entry in ".claude/" "graphify-out/"; do
+  grep -qxF "$entry" "$GI" || echo "$entry" >> "$GI"
+done
 
 # devswarm integration removed in v0.6.0 — drop the harness's own copies (never user files).
 for f in .claude/commands/swarm.md .claude/skills/devswarm/SKILL.md \
@@ -90,10 +106,10 @@ echo ""
 echo "harness installed into $TARGET"
 echo "  files copied: $copied | skipped (existing): $skipped | repo-specific kept: $kept"
 echo ""
-if command -v graphify >/dev/null 2>&1; then
-  echo "codebase graph: graphify found — /init-harness will build it (code-only, local)"
+if command -v uvx >/dev/null 2>&1; then
+  echo "codebase graph: graphify plugin declared in .claude/settings.json — accept it when Claude Code asks, then /graphify ."
 else
-  echo "codebase graph (optional): uv tool install graphifyy   # Python >=3.11.5; then /graph build"
+  echo "codebase graph (optional): the declared graphify plugin needs uv — https://docs.astral.sh/uv/ (then /graphify .)"
 fi
 echo ""
 echo "next steps:"
