@@ -14,7 +14,6 @@
 | User-facing flow needs e2e | e2e-runner |
 | Dead code / duplication cleanup | refactor-cleaner |
 | Docs drifted after changes | doc-updater |
-| Independent READ-ONLY parts worth parallel sessions (multi-subsystem audit, competing hypotheses, broad review) | devswarm `run_swarm`, max_agents ≤ 4 — if `/mcp` lists it (skill: devswarm) |
 
 ## Deciding is delegated (arbiter)
 **Consult the `arbiter` before asking the user anything** — it rules under `.claude/harness/decision-doctrine.md` (security first, then long-term architecture) and escalates only that doctrine's §3 reserved categories. Mechanism, naming, placement, strictness, which implementation survives, and decisions you're merely unsure about are its call, not the user's. Uncertainty about a *security* consequence resolves to the restrictive option, not to an escalation. The same doctrine drives the sprint runner's decide pass, so both paths rule alike.
@@ -36,5 +35,4 @@ Per-agent model/effort comes from `.claude/agents-config.json` (repo-specific; a
 ## Delegation economy (subagents dominate token spend)
 - **Never spawn `general-purpose` when a harness agent fits.** The built-in general-purpose/Explore agents inherit the full session model with a generic prompt; the harness agents above carry pinned models and tighter briefs. Broad search → explorer, not general-purpose. (The `post-task` hook nudges once per session when this happens.)
 - Delegation is the exception, not the reflex: if you can answer with ≤3 targeted Reads/Greps, do it yourself. Spawn when the recon would flood your context or parallelism genuinely wins.
-- Cap fan-out at 4 parallel agents; more queues anyway and multiplies cost, not speed. The cap includes devswarm workers (`max_agents ≤ 4`) — each is a full `claude` session.
-- devswarm is analysis only: never its write tools (denied in settings.json), never the `fixer` or `monitor` roles, never for delivery — that is /sprint.
+- Cap fan-out at 4 parallel agents; more queues anyway and multiplies cost, not speed.

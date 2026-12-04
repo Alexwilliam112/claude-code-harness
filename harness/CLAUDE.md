@@ -24,7 +24,6 @@ This repo runs the universal Claude Code harness: stack-agnostic, enterprise-gra
 - Verification gate (before "done", before PR): /verify [quick|pre-commit|full|pre-pr]
 - Session state persists via hooks to .claude/sessions/; milestones: /checkpoint; extract patterns: /learn
 - Structure questions: /graph (graphify knowledge graph — code-only, local; skill: codebase-graph)
-- Parallel read-only analysis: /swarm (devswarm MCP, optional — never for delivery; skill: devswarm)
 - Harness code changes: `bash .claude/harness/test.sh`
 
 ## SDLC (backlog-driven delivery)
