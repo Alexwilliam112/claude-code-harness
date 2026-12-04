@@ -45,6 +45,14 @@ merges.
 - Treat worker output as input to verify, not as findings to forward: verify each claim on disk
   (`file:line`) before reporting it.
 
+## Known upstream defect (handled)
+devswarm v0.0.28 emits invalid JSON in `tools/list` (over-escaped descriptors; upstream PR #444 open),
+which makes Claude Code load **zero** devswarm tools. `/swarm install` therefore registers the server
+behind `.claude/harness/lib/mcp-json-repair.js`, a stdio proxy that repairs only lines that fail to
+parse and passes everything else through byte-for-byte. If `/mcp` shows devswarm connected with no
+tools, the registration predates this — run `claude mcp remove devswarm -s local`, then
+`node .claude/harness/lib/devswarm.js register`.
+
 ## Data handling and licence
 - Telemetry is ON by default upstream; the harness registers the server with
   `DEVSWARM_TELEMETRY=false` and writes `.devswarm/config.toml` `[telemetry] enabled = false`.

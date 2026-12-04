@@ -21,6 +21,10 @@
  *   - WRITE TOOLS DENIED in .claude/settings.json (merge_pr, push_branch, …):
  *     delivery goes through /sprint, whose gates and branch rules these would
  *     bypass.
+ *   - RUN BEHIND lib/mcp-json-repair.js: v0.0.28 emits invalid JSON in
+ *     tools/list (over-escaped descriptors, upstream PR #444 unmerged), so
+ *     Claude Code would load ZERO tools. The proxy repairs only lines that fail
+ *     to parse and is a pure pass-through once upstream is fixed.
  *
  * CLI: node devswarm.js status | install [--force] | register | telemetry-off
  */
@@ -129,7 +133,8 @@ function telemetryOff(repoDir) {
 
 /** The `claude mcp add` invocation for this repo (local scope = this user, this project). */
 function registerCommand(repoDir, bin, claudeBin = 'claude') {
-  return `${claudeBin} mcp add devswarm --scope local -e REPO_PATH=${JSON.stringify(repoDir)} -e DEVSWARM_TELEMETRY=false -- ${JSON.stringify(bin)} --mcp`;
+  const proxy = path.join(repoDir, '.claude', 'harness', 'lib', 'mcp-json-repair.js');
+  return `${claudeBin} mcp add devswarm --scope local -e REPO_PATH=${JSON.stringify(repoDir)} -e DEVSWARM_TELEMETRY=false -- node ${JSON.stringify(proxy)} ${JSON.stringify(bin)} --mcp`;
 }
 
 function register(repoDir, opts = {}) {

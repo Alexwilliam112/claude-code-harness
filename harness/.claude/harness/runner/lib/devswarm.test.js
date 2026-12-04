@@ -19,6 +19,7 @@ const os = require('os');
 const path = require('path');
 
 const ds = require('../../lib/devswarm');
+const { repairLine } = require('../../lib/mcp-json-repair');
 
 let passed = 0;
 const failures = [];
@@ -79,8 +80,26 @@ test('registration is local-scope with the repo path and telemetry off', () => {
   assert.match(add, /--scope local/);
   assert.ok(add.includes(`REPO_PATH=${JSON.stringify(repo)}`));
   assert.match(add, /DEVSWARM_TELEMETRY=false/);
-  assert.match(add, /-- "\/opt\/devswarm" --mcp$/);
+  assert.match(add, /-- node ".*\/\.claude\/harness\/lib\/mcp-json-repair\.js" "\/opt\/devswarm" --mcp$/, 'served through the JSON-repair proxy');
   assert.match(fs.readFileSync(path.join(repo, '.devswarm', 'config.toml'), 'utf8'), /\[telemetry\]\nenabled = false/);
+});
+
+test('the repair proxy fixes devswarm v0.0.28 over-escaped tool descriptors', () => {
+  // Shape captured from the real binary: valid entries, then entries escaped one level too deep.
+  const good = { name: 'run_reviewer', description: 'checks "quoted" text', inputSchema: { type: 'object', properties: { prompt: { type: 'string' } }, required: [] } };
+  const bad1 = { name: 'run_swarm', description: 'Spawn a swarm', inputSchema: { type: 'object', properties: { task: { type: 'string', description: 'say \"hi\"' } }, required: ['task'] } };
+  const bad2 = { name: 'run_task', description: 'chain', inputSchema: { type: 'object', properties: {}, required: [] } };
+  const esc = (o) => JSON.stringify(JSON.stringify(o)).slice(1, -1); // object text escaped one extra level
+  const line = `{"jsonrpc":"2.0","id":2,"result":{"tools":[${JSON.stringify(good)},${esc(bad1)},${esc(bad2)}]}}`;
+  assert.throws(() => JSON.parse(line), 'fixture must reproduce the defect');
+  const fixed = JSON.parse(repairLine(line));
+  assert.deepStrictEqual(fixed.result.tools, [good, bad1, bad2]);
+});
+
+test('the repair proxy never alters valid JSON and gives up on unrelated garbage', () => {
+  const valid = '{"jsonrpc":"2.0","id":1,"result":{"x":"a \\"q\\" b"}}';
+  assert.strictEqual(repairLine(valid), valid);
+  assert.strictEqual(repairLine('{"a": nope}'), null);
 });
 
 test('telemetry writer is idempotent and keeps other settings', () => {
