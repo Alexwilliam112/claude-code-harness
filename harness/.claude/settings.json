@@ -29,6 +29,12 @@
         "hooks": [
           { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/harness/hooks/post-edit.js\"", "timeout": 120 }
         ]
+      },
+      {
+        "matcher": "Task|Agent",
+        "hooks": [
+          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/harness/hooks/post-task.js\"", "timeout": 10 }
+        ]
       }
     ],
     "Stop": [
@@ -66,7 +72,9 @@
       "Bash(ls:*)",
       "Bash(node .claude/harness/lib/detect.js:*)",
       "Bash(node .claude/harness/lib/apply-agents-config.js:*)",
-      "Bash(node .claude/harness/runner/run-backlog.js --dry-run:*)"
+      "Bash(node .claude/harness/runner/run-backlog.js --dry-run:*)",
+      "WebSearch",
+      "WebFetch"
     ]
   }
 }

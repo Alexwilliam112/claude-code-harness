@@ -79,8 +79,9 @@ const RUNNER_DEFAULTS = {
   // Token discipline: unattended work runs on a fixed, deliberate tier —
   // never silently on the user's (possibly most-expensive) session default.
   // Per-item override via spec frontmatter `model_tier` (e.g. "opus high").
-  model: 'sonnet',
-  effort: 'high',
+  // Model policy: never haiku; implementation work is substantive -> opus.
+  model: 'claude-opus-5-5',
+  effort: 'medium',
   run_budget_usd: null,               // hard ceiling per run; null = no cap
   // Resilience:
   rate_limit_sleep_minutes: 60,       // backoff on provider rate limit (attempt not consumed)
@@ -93,7 +94,8 @@ const RUNNER_DEFAULTS = {
   claude_bin: 'claude',
   create_pr: true,
   allowed_tools: [
-    'Read', 'Glob', 'Grep', 'Edit', 'Write', 'MultiEdit', 'TodoWrite', 'Task',
+    'Read', 'Glob', 'Grep', 'Edit', 'Write', 'MultiEdit', 'TodoWrite', 'Task', 'Agent',
+    'WebSearch', 'WebFetch',
     'Bash(git *)', 'Bash(gh pr *)', 'Bash(node *)', 'Bash(npm *)', 'Bash(npx *)',
     'Bash(pnpm *)', 'Bash(yarn *)', 'Bash(bun *)', 'Bash(bunx *)',
     'Bash(python *)', 'Bash(pytest*)', 'Bash(uv *)', 'Bash(poetry *)',

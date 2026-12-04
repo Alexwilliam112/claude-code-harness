@@ -1,5 +1,6 @@
 # Context Economy Rules
 
+- **~150k context is the cost cliff**: past it, every request is expensive even fully cached. Treat it as a soft ceiling — /compact at the next phase boundary, and /clear (not /compact) when switching to an unrelated task; a compacted summary of the old task is still paid-for baggage.
 - **MCP discipline**: keep enabled MCP servers under ~10 per project and active tools under ~80 — an over-tooled session shrinks usable context substantially. Disable unused servers per-project.
 - **Compact at phase boundaries, not mid-task**: after exploration/planning is settled, after a milestone, before switching to an unrelated task. The post-edit hook counts edits and suggests when; you decide if. Never compact in the middle of a multi-file change.
 - **Don't start big work near the context ceiling**: large refactors/multi-file features deserve a fresh or freshly-compacted session; save state first (session file / /checkpoint).

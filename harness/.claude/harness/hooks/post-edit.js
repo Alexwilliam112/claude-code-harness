@@ -26,7 +26,7 @@ function compactCounter(sessionId) {
     const count = (parseInt(u.readFile(file) || '0', 10) || 0) + 1;
     u.writeFile(file, String(count));
     if (count === COMPACT_THRESHOLD) return `[harness] ${count} edits this session — if you just finished exploration or a milestone, suggest /compact to the user before the next phase.`;
-    if (count > COMPACT_THRESHOLD && count % 25 === 0) return `[harness] ${count} edits — checkpoint: /compact is worthwhile if earlier context is stale.`;
+    if (count > COMPACT_THRESHOLD && count % 25 === 0) return `[harness] ${count} edits — checkpoint: /compact is worthwhile if earlier context is stale (/clear instead if the next task is unrelated).`;
   } catch { /* fail open */ }
   return null;
 }

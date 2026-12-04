@@ -12,7 +12,12 @@ const { loadProfile } = require('../lib/detect');
 
 const DEV_SERVER_PATTERNS = [
   /\b(npm|pnpm|yarn|bun)\s+(run\s+)?(dev|start)\b/,
-  /\bnext\s+dev\b/, /\bvite\b(?!\s+build)/, /\bnuxt\s+dev\b/,
+  /\bnext\s+dev\b/, /\bnuxt\s+dev\b/,
+  // vite/vitest only in command position, so `cat vite.config.ts` or a commit message naming
+  // vite still pass. Bare `vitest` is
+  // watch mode; `vitest run` exits.
+  /(^|[;&|]\s*|\b(exec|npx|dlx|pnpm)\s+)vite(?![\w.-])(?!\s+build)/,
+  /(^|[;&|]\s*|\b(exec|npx|dlx|pnpm)\s+)vitest(?![\w.-])(?!\s+run)/,
   /\brails\s+s(erver)?\b/, /\bphp\s+artisan\s+serve\b/,
   /manage\.py\s+runserver/, /\buvicorn\b.*--reload/, /\bflask\s+run\b/,
   /\bgo\s+run\b.*\bmain\.go/,

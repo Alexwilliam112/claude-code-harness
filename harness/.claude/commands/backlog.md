@@ -5,7 +5,7 @@ argument-hint: "[list|groom|order|add <title>]"
 
 # /backlog
 
-Specs in `.claude/backlog/*.md` are the source of truth (format: `.claude/skills/backlog-spec/SKILL.md`); BACKLOG.md is generated. After any change, regenerate: `node -e "require('$CLAUDE_PROJECT_DIR/.claude/harness/runner/lib/backlog.js').regenIndex()"`.
+Specs in `.claude/backlog/*.md` are the source of truth (format: `.claude/skills/backlog-spec/SKILL.md`); BACKLOG.md is generated. Finished specs are filed under `.claude/backlog/completed/` — both directories are loaded, so a live item may depend on a completed one. After any change, regenerate: `node -e "require('$CLAUDE_PROJECT_DIR/.claude/harness/runner/lib/backlog.js').regenIndex()"` — which also files newly-`done` specs into `completed/` and restores any that were reopened.
 
 - **list** (default): show the table — id, title, status, priority, deps, PR. Call out: blocked items awaiting decisions (point at `runs/*-DECISIONS.md`), drafts one step from ready.
 - **groom**: for every `draft`, run the DoR checklist; list per item exactly what's missing (criteria not testable, no scope, open questions). Fix what you can with the user in the loop; flipping to `ready` requires their explicit ok per item.

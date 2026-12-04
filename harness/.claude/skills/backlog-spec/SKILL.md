@@ -7,6 +7,8 @@ description: The backlog item spec format and Definition-of-Ready checklist. Sin
 
 One file per item: `.claude/backlog/<id>-<slug>.md`. Spec files are the source of truth; `BACKLOG.md` is a generated index. IDs: zero-padded sequence (`001`, `002`, …).
 
+**Filing**: an item at status `done` is moved to `.claude/backlog/completed/<id>-<slug>.md` by `regenIndex()`, and moved back to the root if it is ever reopened. This is filing only — the harness loads both directories, so a live item may depend on a completed one and dependency resolution is unaffected. Write NEW specs at the backlog root; never author one directly into `completed/`.
+
 ## Template
 ```markdown
 ---
@@ -19,7 +21,7 @@ size: S                  # S | M | L (L = consider splitting)
 attempts: 0
 pr_url: null
 rigor_override: null     # optionally force lean|standard|full for this item
-model_tier: null         # optional runner override, e.g. "opus high" | "haiku low" | "sonnet max"
+model_tier: null         # optional runner override, e.g. "opus high" | "sonnet low" | "opus max" (never haiku)
 ---
 
 ## Story
