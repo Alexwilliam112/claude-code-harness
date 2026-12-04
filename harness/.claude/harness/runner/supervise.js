@@ -266,7 +266,7 @@ function spawnBuilder(opts, repoDir = REPO) {
   const logFile = path.join(u.runsDir(repoDir), `${u.dateString()}-builder.log`);
   u.ensureDir(path.dirname(logFile));
   const fd = fs.openSync(logFile, 'a');
-  const args = [path.join(__dirname, 'run-backlog.js'), '--concurrency', String(opts.concurrency), '--max-items', String(opts.maxItems)];
+  const args = [path.join(__dirname, 'run-backlog.js'), '--deps-integrated', '--concurrency', String(opts.concurrency), '--max-items', String(opts.maxItems)];
   if (opts.only && opts.only.length) args.push('--only', opts.only.join(','));
   if (opts.budget != null) args.push('--budget', String(Math.max(0, opts.budget)));
   const child = spawn(process.execPath, args, { cwd: repoDir, detached: true, stdio: ['ignore', fd, fd] });

@@ -2,12 +2,22 @@
 /** Minimal dependency-aware async pool. */
 'use strict';
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 /**
  * Run fn(item) over items with at most `limit` in flight.
- * `canStart(item, doneIds)` gates items on their dependencies; items whose
- * deps never complete are returned as skipped.
+ * `canStart(item, doneIds)` gates items on their dependencies.
+ *
+ * opts.isWaiting(item, ctx) — optional: true when an item cannot start YET but
+ *   will be able to once something outside the pool happens (e.g. the sprint
+ *   runner integrating a dependency into the base branch). Such items keep the
+ *   pool alive, re-checked every opts.pollMs, instead of being skipped.
+ *   ctx = { pendingIds, inFlightIds }.
+ * Items that can never start are returned as skipped.
  */
-async function pool(items, limit, fn, canStart) {
+async function pool(items, limit, fn, canStart, opts = {}) {
+  const pollMs = opts.pollMs || 15000;
+  const isWaiting = opts.isWaiting || null;
   const results = [];
   const pending = [...items];
   const doneIds = new Set();
@@ -33,10 +43,14 @@ async function pool(items, limit, fn, canStart) {
         launched = true;
       }
     }
+    const ctx = { pendingIds: new Set(pending.map((p) => p.id)), inFlightIds: new Set(inFlight.keys()) };
+    const waiting = isWaiting ? pending.filter((p) => isWaiting(p, ctx)) : [];
     if (inFlight.size) {
-      await Promise.race(inFlight.values());
+      // With items waiting on an external event, wake periodically as well as on completion.
+      await (waiting.length ? Promise.race([...inFlight.values(), sleep(pollMs)]) : Promise.race(inFlight.values()));
     } else if (!launched && pending.length) {
-      // nothing can start and nothing is running -> unsatisfiable deps
+      if (waiting.length) { await sleep(pollMs); continue; }
+      // nothing can start, nothing is running, nothing is coming -> unsatisfiable deps
       for (const item of pending) results.push({ item, result: { skipped: true, reason: 'unsatisfied dependencies' } });
       break;
     }
