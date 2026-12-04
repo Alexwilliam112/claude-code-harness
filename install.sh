@@ -72,7 +72,7 @@ touch "$GITIGNORE"
 for entry in ".claude/sessions/" ".claude-harness-result.json" ".dev-logs/" \
              ".claude/backlog/runs/*.pid" ".claude/backlog/runs/.*.pid" \
              ".claude/backlog/runs/.builder-result.json" ".claude/backlog/runs/.supervisor-state.json" \
-             ".claude/backlog/runs/*.log" "graphify-out/"; do
+             ".claude/backlog/runs/*.log" "graphify-out/" ".devswarm/"; do
   grep -qxF "$entry" "$GITIGNORE" || echo "$entry" >> "$GITIGNORE"
 done
 
@@ -85,6 +85,7 @@ if command -v graphify >/dev/null 2>&1; then
 else
   echo "codebase graph (optional): uv tool install graphifyy   # Python >=3.11.5; then /graph build"
 fi
+echo "parallel fan-out (optional): /swarm install   # devswarm MCP, pinned + checksum-verified, telemetry off"
 echo ""
 echo "next steps:"
 echo "  1. cd $TARGET && claude"

@@ -61,6 +61,9 @@ Set `.claude/agents-config.json` by tier. The shipped defaults encode the model 
 ## 4b. Codebase graph (optional)
 If `graphify` is on PATH: run `/graph build` (code-only, local) and propose a `.graphifyignore` for generated, vendored and fixture trees. If not: tell the user it is available (`uv tool install graphifyy`, Python ≥3.11.5, Apache-2.0) and what it buys — scoped structural queries instead of broad Grep sweeps — and install only on their go-ahead. Never configure a hosted backend.
 
+## 4c. Parallel fan-out — devswarm (optional)
+Mention `/swarm install` (devswarm MCP: parallel read-only audits/reviews; pinned, checksum-verified binary; registered per user with telemetry off; write tools denied; licence file AGPL-3.0 vs README MIT — flag it). Install only on the user's go-ahead.
+
 ## 5. Generate `dev.sh`
 One command to a running local dev environment, derived from profile + manifest. Structure (adapt to what exists — include only applicable blocks):
 ```bash
