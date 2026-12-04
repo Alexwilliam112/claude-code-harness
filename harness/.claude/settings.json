@@ -4,6 +4,17 @@
     "GRAPHIFY_BACKEND": "none",
     "GRAPHIFY_QUERY_LOG_DISABLE": "1"
   },
+  "extraKnownMarketplaces": {
+    "graphify": {
+      "source": {
+        "source": "github",
+        "repo": "Graphify-Labs/graphify"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "graphify@graphify": true
+  },
   "hooks": {
     "SessionStart": [
       {
@@ -114,11 +125,7 @@
       "Bash(node .claude/harness/runner/supervise.js --stop:*)",
       "Bash(node .claude/harness/runner/run-backlog.js --dry-run:*)",
       "WebSearch",
-      "WebFetch",
-      "Bash(graphify query:*)",
-      "Bash(graphify path:*)",
-      "Bash(graphify explain:*)",
-      "Bash(node .claude/harness/lib/graph.js:*)"
+      "WebFetch"
     ]
   }
 }

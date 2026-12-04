@@ -24,4 +24,5 @@ gate — nothing here blocks shipped work.
 5. **Close**: regenerate the backlog index, commit the bookkeeping on a feature branch and merge it to
    `dev` (git rules), and offer the next `/sprint` over the re-queued items. Recurring failure patterns
    (same gate failing across items, spec ambiguity) → run /learn and suggest a spec-template tweak.
-   Release (`dev` → default branch) stays a PR the owner merges.
+   Release (`dev` → default branch) stays a PR the owner merges. If `graphify-out/` exists, suggest
+   `/graphify . --update` so the graph reflects what the sprint merged.

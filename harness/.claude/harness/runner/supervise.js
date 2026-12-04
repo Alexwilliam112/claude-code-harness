@@ -51,7 +51,6 @@ const backlog = require('./lib/backlog');
 const headless = require('./lib/headless');
 const integrate = require('./lib/integrate');
 const decide = require('./lib/decide');
-const graph = require('../lib/graph');
 
 const REPO = path.resolve(__dirname, '../../..');
 
@@ -379,12 +378,6 @@ async function cycle(ctx) {
       log(`[integrate] ${spec.id}: DONE${push.ok ? ' and pushed' : ` (not pushed: ${String(push.output).slice(0, 120)})`}`);
       delete state.integrationFailures[spec.id];
       if (!state.shipped.includes(spec.id)) state.shipped.push(spec.id);
-      // Keep the codebase graph current for the next batch's prompts. Best
-      // effort and never a gate: code-only, local, incremental.
-      if (graph.loadConfig(REPO).refresh_after_merge && graph.available(REPO)) {
-        const g = graph.build(REPO);
-        log(`[graph] ${g.ok ? 'refreshed after merging ' + spec.id : 'refresh failed (ignored): ' + g.output.split('\n').pop()}`);
-      }
     } else if (result.status === 'blocked') {
       state.integrationFailures[spec.id] = failures + 1;
       backlog.updateSpec(spec.file, { status: 'blocked' });
