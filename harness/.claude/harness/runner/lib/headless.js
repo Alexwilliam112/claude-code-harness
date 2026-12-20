@@ -100,6 +100,10 @@ function runSession(opts) {
         // Finite ceiling for background-task waits at exit; "wait forever"
         // wedges sessions whose work is already committed.
         CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: process.env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS || '900000',
+        // Data-protection defaults for the graphify plugin: no LLM provider is
+        // picked from an ambient API key, and query text is not logged.
+        GRAPHIFY_BACKEND: process.env.GRAPHIFY_BACKEND || 'none',
+        GRAPHIFY_QUERY_LOG_DISABLE: '1',
       },
     });
     activeChildren.add(child);

@@ -56,7 +56,10 @@ integrations: [<external services>]
 Frontmatter must use exactly this flat/one-level shape (the harness parses it). Body: write from what you actually found — no boilerplate.
 
 ## 4. Tune agents
-Set `.claude/agents-config.json` by tier: lean → all agents effort low-medium; standard → defaults; full → planner/architect/security-reviewer high. Ask if they want to pin cheaper models for mechanical agents. Then run `node .claude/harness/lib/apply-agents-config.js` and show the result.
+Set `.claude/agents-config.json` by tier. The shipped defaults encode the model policy (never haiku; low/easy mechanical agents on sonnet, everything substantive on opus at medium/high effort): lean → keep model pins, drop efforts one notch; standard → keep defaults; full → raise review agents' effort to high if criticality warrants the spend. Then run `node .claude/harness/lib/apply-agents-config.js` and show the result.
+
+## 4b. Codebase graph — graphify plugin (optional)
+`.claude/settings.json` declares the official graphify Claude Code plugin (`graphify@graphify`, marketplace `Graphify-Labs/graphify`); Claude Code offers to install it when the workspace is trusted. It needs `uv` on PATH (`uvx` runs its MCP server and hooks). If the user wants it: build the graph with `/graphify .` and keep `.graphifyignore` excluding `.claude/` and `graphify-out/`. Never set a hosted backend key (e.g. `GEMINI_API_KEY`) for this repo without data-protection sign-off.
 
 ## 5. Generate `dev.sh`
 One command to a running local dev environment, derived from profile + manifest. Structure (adapt to what exists — include only applicable blocks):

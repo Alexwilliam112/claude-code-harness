@@ -2,22 +2,30 @@
   "schema_version": 1,
   "_readme": [
     "Repo-specific tuning of agent model & effort. Source of truth for agent settings.",
-    "model: 'inherit' uses the session model; or pin e.g. 'opus', 'sonnet', 'haiku'.",
-    "effort: advisory reasoning-depth hint (low|medium|high) consumed by commands that spawn agents.",
+    "model: 'inherit' uses the session model; or pin an exact model ID (e.g. 'claude-opus-5-5').",
+    "effort: reasoning depth (low|medium|high|xhigh|max). REAL for agents that have a .claude/agents/<name>.md —",
+    "  Claude Code honours an `effort:` frontmatter key there. apply-agents-config.js stamps only `model:`,",
+    "  so keep `effort:` in the agent file in sync with this one by hand.",
+    "Model policy: NEVER haiku. Low/easy mechanical agents run claude-sonnet-5-5; everything substantive",
+    "runs claude-opus-5-5 at medium (review/test) or high (planning/architecture/security).",
+    "Bump the model IDs deliberately when new versions ship.",
+    "arbiter is the decision authority — consult it instead of asking the human. Doctrine:",
+    ".claude/harness/decision-doctrine.md (shared with the sprint runner's decide pass).",
     "After editing, run: node .claude/harness/lib/apply-agents-config.js  (stamps model into .claude/agents/*.md).",
     "/init-harness derives sensible values from the manifest's rigor tier."
   ],
-  "defaults": { "model": "inherit", "effort": "medium" },
+  "defaults": { "model": "claude-sonnet-5-5", "effort": "medium" },
   "agents": {
-    "planner": { "model": "inherit", "effort": "high" },
-    "architect": { "model": "inherit", "effort": "high" },
-    "security-reviewer": { "model": "inherit", "effort": "high" },
-    "code-reviewer": { "model": "inherit", "effort": "medium" },
-    "test-guide": { "model": "inherit", "effort": "medium" },
-    "e2e-runner": { "model": "inherit", "effort": "medium" },
-    "explorer": { "model": "inherit", "effort": "low" },
-    "build-fixer": { "model": "inherit", "effort": "low" },
-    "refactor-cleaner": { "model": "inherit", "effort": "low" },
-    "doc-updater": { "model": "inherit", "effort": "low" }
+    "planner": { "model": "claude-opus-5-5", "effort": "high" },
+    "architect": { "model": "claude-opus-5-5", "effort": "high" },
+    "arbiter": { "model": "claude-opus-5-5", "effort": "high" },
+    "security-reviewer": { "model": "claude-opus-5-5", "effort": "high" },
+    "code-reviewer": { "model": "claude-opus-5-5", "effort": "medium" },
+    "test-guide": { "model": "claude-opus-5-5", "effort": "medium" },
+    "e2e-runner": { "model": "claude-opus-5-5", "effort": "medium" },
+    "explorer": { "model": "claude-sonnet-5-5", "effort": "low" },
+    "build-fixer": { "model": "claude-sonnet-5-5", "effort": "low" },
+    "refactor-cleaner": { "model": "claude-sonnet-5-5", "effort": "low" },
+    "doc-updater": { "model": "claude-sonnet-5-5", "effort": "low" }
   }
 }

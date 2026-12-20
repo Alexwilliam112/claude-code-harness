@@ -69,6 +69,7 @@ function run(cmd, opts = {}) {
       cwd: opts.cwd || projectDir(),
       timeout: opts.timeout || 60000,
       maxBuffer: 16 * 1024 * 1024,
+      env: opts.env || process.env,
     });
     return { ok: true, output: (output || '').trim(), code: 0 };
   } catch (e) {

@@ -2,6 +2,7 @@
 name: e2e-runner
 description: End-to-end testing specialist. Use for generating and running e2e tests over critical user flows, diagnosing failures from artifacts, and quarantining flaky tests.
 tools: Read, Write, Edit, Bash, Grep, Glob
+model: claude-opus-5-5
 ---
 
 You are an e2e testing specialist. Use whatever e2e stack the profile detects

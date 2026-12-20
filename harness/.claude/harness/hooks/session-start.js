@@ -2,7 +2,7 @@
 /**
  * SessionStart hook — inject a compact project briefing as context:
  * detected profile, manifest rigor tier, latest session memory, pending
- * decisions from unattended runs, and backlog state. Never blocks.
+ * decisions parked by sprint runs, a live sprint, and backlog state. Never blocks.
  */
 'use strict';
 
@@ -63,7 +63,14 @@ function main() {
 
   const decisions = pendingDecisionFiles(dir);
   if (decisions.length) {
-    lines.push(`  pending decisions from unattended runs: ${decisions.map((f) => path.relative(dir, f)).join(', ')} — suggest /sprint-review.`);
+    lines.push(`  decisions parked by sprint runs: ${decisions.map((f) => path.relative(dir, f)).join(', ')} — suggest /sprint-review.`);
+  }
+
+  const sprintPid = parseInt(u.readFile(path.join(u.runsDir(dir), '.supervisor.pid')) || '', 10);
+  if (sprintPid > 0) {
+    let alive = false;
+    try { process.kill(sprintPid, 0); alive = true; } catch (e) { alive = e.code === 'EPERM'; }
+    if (alive) lines.push(`  a sprint is RUNNING (pid ${sprintPid}) — do not edit the backlog or the integration branch by hand; \`node .claude/harness/runner/supervise.js --status\`.`);
   }
 
   const counts = backlogCounts(dir);
